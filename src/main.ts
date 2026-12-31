@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { N8AOPostPass } from 'n8ao';
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect } from 'postprocessing';
 import { AudioEngine } from './audio/AudioEngine';
 import { range, seed } from './core/random';
@@ -8,6 +9,8 @@ import type { Firework } from './fireworks/Firework';
 import { Rocket, Snapper, Sparkler, YARD } from './fireworks/items';
 import { World } from './fireworks/world';
 import { BLOCKED, HOOKS, buildCourtyard } from './render/courtyard';
+import { loadAssets } from './render/assets';
+import { groundHeight } from './render/terrain';
 import { Debris } from './render/Debris';
 import { LightPool } from './render/LightPool';
 import { SmokeSystem } from './render/SmokeSystem';
@@ -15,7 +18,6 @@ import { SparkSystem } from './render/SparkSystem';
 import { $, Hud, loadSettings, type Settings } from './ui/hud';
 
 const params = new URLSearchParams(location.search);
-if (params.has('seed')) seed(Number(params.get('seed')));
 
 const canvas = $<HTMLCanvasElement>('view');
 let renderer: THREE.WebGLRenderer;
@@ -26,7 +28,6 @@ try {
   throw e;
 }
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.autoUpdate = false;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.05, 900);
@@ -34,7 +35,22 @@ camera.position.set(0, 1.65, 6.2);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
-const yard = buildCourtyard();
+const assets = await loadAssets((f) => { $('start').textContent = `正在扫雪… ${Math.round(f * 100)}%`; })
+  .catch((e) => { $('start').textContent = '素材没有加载成功，刷新页面再试一次'; throw e; });
+performance.mark('assets');
+seed(20261231); // 院子每次都长一个样
+const yard = buildCourtyard(assets);
+seed(params.has('seed') ? Number(params.get('seed')) : Date.now());
+performance.mark('yard');
+scene.fog = new THREE.FogExp2(0x0d1426, 0.0085);
+{ // 用夜空本身做环境光，金属和冰才有东西可反射
+  const env = new THREE.Scene(), sky = yard.sky.clone(), pm = new THREE.PMREMGenerator(renderer);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(400, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1a2238 }));
+  floor.position.y = -2; env.add(sky, floor);
+  scene.environment = pm.fromScene(env, 0, 0.1, 1000).texture;
+  scene.environmentIntensity = 1.6;
+  pm.dispose();
+}
 const lights = new LightPool(), smoke = new SmokeSystem(lights), sparks = new SparkSystem(), debris = new Debris(), audio = new AudioEngine();
 scene.add(yard.root, lights.group, smoke.mesh, sparks.mesh, debris.group);
 const world = new World(sparks, smoke, debris, lights, audio);
@@ -42,10 +58,13 @@ const world = new World(sparks, smoke, debris, lights, audio);
 const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 0.9, luminanceSmoothing: 0.25, intensity: 1.15, radius: 0.72 });
 const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 4 });
 composer.addPass(new RenderPass(scene, camera));
+const ao = new N8AOPostPass(scene, camera, 1, 1);
+Object.assign(ao.configuration, { aoRadius: 0.9, distanceFalloff: 1, intensity: 2.6, halfRes: true, gammaCorrection: false, transparencyAware: false });
+composer.addPass(ao);
 composer.addPass(new EffectPass(camera, bloom, new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), new VignetteEffect({ offset: 0.25, darkness: 0.55 })));
 
 // ───────── 画质
-const DPR = { high: 2, mid: 1.25, low: 0.8 };
+const DPR = { high: 1.6, mid: 1.25, low: 0.8 };
 let level: keyof typeof DPR = 'high', slow = 0, avg = 1 / 60;
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -53,6 +72,7 @@ function resize() {
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(devicePixelRatio, DPR[level]));
   composer.setSize(w, h);
+  ao.enabled = level !== 'low';
   composer.multisampling = level === 'high' ? 4 : 0;
 }
 function applySettings(s: Settings, muted = false) {
@@ -117,6 +137,7 @@ world.onHeat = (p, r) => {
   for (const it of items) if (it.state === 'idle' && it.fuseTip().distanceTo(p as THREE.Vector3) < r + it.radius) it.ignite();
 };
 
+function redrawShadows() { yard.redrawShadows(); lights.redraw(); }
 function remove(it: Firework) {
   it.dispose();
   items.splice(items.indexOf(it), 1);
@@ -126,7 +147,7 @@ function sweep() {
   const n = items.filter((i) => i.state === 'spent').length + debris.count;
   for (const it of [...items]) if (it.state === 'spent') remove(it);
   debris.clear();
-  renderer.shadowMap.needsUpdate = true;
+  redrawShadows();
   hud.hint(n ? '院子扫干净了' : '院子本来就很干净');
 }
 function igniteAll() {
@@ -146,7 +167,7 @@ function add(e: Entry, x: number, y: number, z: number) {
   if (e.mode === 'place') it.group.rotation.y = range(-0.3, 0.3);
   scene.add(it.group);
   items.push(it);
-  renderer.shadowMap.needsUpdate = true;
+  redrawShadows();
   if (settings.autoIgnite) it.ignite();
   else hud.hint('再点它一下就点火，或按 F 全部点燃');
   return it;
@@ -221,7 +242,7 @@ function click() {
   const p = groundPoint();
   if (!p || p.distanceTo(camera.position) > 40) { hud.hint('点院子里的地面。按住拖动可以转视角'); return; }
   if (!canPlace(p, e.id === 'cake' ? 0.42 : 0.24)) { hud.hint('这里放不下，换个空一点的地方'); return; }
-  add(e, p.x, 0, p.z);
+  add(e, p.x, groundHeight(p.x, p.z) - 0.005, p.z);
 }
 function toss(power: number) {
   const r = ray(), from = camera.position.clone().add(new THREE.Vector3(0.22, -0.28, -0.35).applyQuaternion(camera.quaternion));
@@ -307,7 +328,7 @@ function updateGuides() {
   if (p && ring.visible) {
     const r = e.id === 'cake' ? 0.42 : e.mode === 'throw' ? 0.12 : 0.24;
     const ok = e.mode === 'throw' || canPlace(p, r) || !!pickIdle();
-    ring.position.set(p.x, 0.045, p.z);
+    ring.position.set(p.x, groundHeight(p.x, p.z) + 0.05, p.z);
     ring.scale.setScalar(r * (charge > 0 ? 1 + Math.min(1, charge) * 2 : 1));
     ring.material.color.set(e.mode === 'throw' ? 0xffce55 : ok ? 0x5ff08a : 0xff4b3a);
   }
@@ -355,7 +376,7 @@ function step(dt: number) {
     if (playing) burst(world, { x: range(-80, 80), y: range(26, 40), z: range(-150, -110) }, undefined, 1.1, 0.5);
     else burst(world, { x: range(-24, 24), y: range(17, 30), z: range(-58, -44) }, undefined, 0.95, 0);
   }
-  yard.update(world.time);
+  yard.update(world.time, renderer.getPixelRatio());
   updateGuides();
 }
 function frame(dt: number) {
@@ -380,7 +401,7 @@ function loop(now: number) {
 applySettings(settings);
 if (settings.quality !== 'auto') level = settings.quality;
 resize();
-renderer.shadowMap.needsUpdate = true;
+redrawShadows();
 requestAnimationFrame((t) => { last = t; loop(t); });
 
 const start = $<HTMLButtonElement>('start');

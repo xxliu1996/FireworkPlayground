@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { rand, range } from '../core/random';
+import { groundHeight } from './terrain';
 
 const PAPER = 1600, SCORCH = 48;
 
@@ -16,7 +17,7 @@ export class Debris {
 
   constructor() {
     this.paper = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.045, 0.028),
-      new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }), PAPER);
+      new THREE.MeshStandardMaterial({ roughness: 0.75, side: THREE.DoubleSide }), PAPER);
     const c = new THREE.Color();
     for (let i = 0; i < PAPER; i++) this.paper.setColorAt(i, c.setHSL(range(-0.01, 0.02) + 1, 0.85, range(0.28, 0.48)));
     const tex = new THREE.DataTexture(radial(32), 32, 32, THREE.RGBAFormat);
@@ -49,7 +50,7 @@ export class Debris {
   }
 
   mark(x: number, z: number, size: number) {
-    this.o.position.set(x, 0.012 + this.scorchHead * 0.0002, z);
+    this.o.position.set(x, groundHeight(x, z) + 0.025 + this.scorchHead * 0.0002, z);
     this.o.rotation.set(0, rand() * 6, 0);
     this.o.scale.setScalar(size);
     this.o.updateMatrix();
@@ -66,8 +67,8 @@ export class Debris {
       f.v.y = (f.v.y - 5 * dt) * Math.exp(-1.8 * dt);
       f.p.addScaledVector(f.v, dt);
       f.r.x += f.w * dt; f.r.y += f.w * 0.6 * dt;
-      const landed = f.p.y <= 0.02;
-      if (landed) { f.p.y = 0.016 + rand() * 0.012; f.r.set(-Math.PI / 2 + range(-0.2, 0.2), range(-0.2, 0.2), rand() * 6); this.flying.delete(i); }
+      const gy = f.p.y < 0.6 ? groundHeight(f.p.x, f.p.z) : 0, landed = f.p.y <= gy + 0.01;
+      if (landed) { f.p.y = gy + 0.008 + rand() * 0.012; f.r.set(-Math.PI / 2 + range(-0.2, 0.2), range(-0.2, 0.2), rand() * 6); this.flying.delete(i); }
       this.o.position.copy(f.p); this.o.rotation.copy(f.r); this.o.scale.setScalar(1); this.o.updateMatrix();
       this.paper.setMatrixAt(i, this.o.matrix);
     }

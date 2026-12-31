@@ -24,7 +24,7 @@ export abstract class Firework {
   protected addFuse(x: number, y: number, z: number, len = 0.16) {
     this.fuseLen = len;
     this.fuseMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, len, 5).translate(0, len / 2, 0),
-      new THREE.MeshLambertMaterial({ color: 0x9fb08a }));
+      new THREE.MeshStandardMaterial({ color: 0x8c9a70, roughness: 1 }));
     this.fuseMesh.position.set(x, y, z);
     this.fuseMesh.rotation.z = -0.5;
     this.group.add(this.fuseMesh);
@@ -75,7 +75,7 @@ export abstract class Firework {
     this.group.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.geometry.dispose();
-        for (const m of [o.material].flat() as THREE.MeshLambertMaterial[]) { m.map?.dispose(); m.dispose(); }
+        for (const m of [o.material].flat() as THREE.MeshStandardMaterial[]) { m.map?.dispose(); m.dispose(); }
         if (o instanceof THREE.InstancedMesh) o.dispose();
       }
     });

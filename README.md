@@ -30,5 +30,5 @@ npm run smoke         # 另开终端，用本机 Chrome 逐个燃放并截图
 npm run smoke -- --perf
 ```
 
-three.js + TypeScript + Vite。所有画面和声音都由代码生成，没有图片或音频素材。设计思路见 [plan.md](plan.md)。
+three.js + TypeScript + Vite。建筑、烟花和声音由代码生成；积雪、青砖、灰泥、木板、树皮的材质和扫帚、木桶、竹筐、木凳、长凳来自 [Poly Haven](https://polyhaven.com)（CC0），用 `node tools/fetch-assets.mjs` 可重新下载。设计思路见 [plan.md](plan.md)。
 推送到 `main` 会自动测试并部署到 GitHub Pages。

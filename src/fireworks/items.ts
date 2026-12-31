@@ -6,23 +6,41 @@ import { BURSTS, burst, snap, type BurstKind } from './bursts';
 import { Firework } from './Firework';
 import type { P3, World } from './world';
 
-function label(text: string, bg: string, fg: string, w = 128, h = 128, repeat = 1) {
-  const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
+/** 印刷包装纸：放射光芒、烫金边、大字和警示小字 */
+function label(text: string, bg: string, fg: string, w = 256, h = 256, repeat = 1) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.55 });
   if (typeof document === 'undefined') return m; // Node 测试环境
   const c = document.createElement('canvas');
   c.width = w * repeat; c.height = h;
   const g = c.getContext('2d')!;
   g.fillStyle = bg; g.fillRect(0, 0, c.width, h);
-  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillRect(0, h * 0.05, c.width, h * 0.04); g.fillRect(0, h * 0.91, c.width, h * 0.04);
-  const chars = [...text], fs = Math.min(w * 0.62, (h * 0.78) / chars.length);
-  g.font = `bold ${fs}px "Kaiti SC","STKaiti","KaiTi",serif`;
-  for (let r = 0; r < repeat; r++) chars.forEach((ch, i) => g.fillText(ch, w * (r + 0.5), h / 2 + (i - (chars.length - 1) / 2) * fs * 1.05));
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const chars = [...text], fs = Math.min(w * 0.55, (h * 0.62) / chars.length);
+  for (let r = 0; r < repeat; r++) {
+    const cx = w * (r + 0.5), cy = h * 0.47;
+    g.save(); g.beginPath(); g.rect(w * r, 0, w, h); g.clip();
+    for (let i = 0; i < 24; i += 2) {
+      g.fillStyle = 'rgba(255,190,80,.16)'; g.beginPath(); g.moveTo(cx, cy);
+      g.arc(cx, cy, w + h, (i / 24) * Math.PI * 2, ((i + 1) / 24) * Math.PI * 2); g.fill();
+    }
+    const gr = g.createRadialGradient(cx, cy, 0, cx, cy, w * 0.5);
+    gr.addColorStop(0, 'rgba(255,220,120,.4)'); gr.addColorStop(1, 'rgba(255,160,40,0)');
+    g.fillStyle = gr; g.fillRect(w * r, 0, w, h);
+    g.restore();
+    g.font = `bold ${fs}px "Kaiti SC","STKaiti","KaiTi",serif`;
+    g.lineWidth = fs * 0.09; g.strokeStyle = 'rgba(40,0,0,.7)'; g.fillStyle = fg;
+    chars.forEach((ch, i) => { const y = cy + (i - (chars.length - 1) / 2) * fs * 1.04; g.strokeText(ch, cx, y); g.fillText(ch, cx, y); });
+    g.font = `${h * 0.05}px sans-serif`; g.fillStyle = 'rgba(255,240,210,.85)';
+    g.fillText('点燃后迅速离开', cx, h * 0.87);
+  }
+  g.fillStyle = fg;
+  for (const y of [0.025, 0.95]) { g.fillRect(0, h * y, c.width, h * 0.025); for (let x = 0; x < c.width; x += h * 0.06) g.fillRect(x, h * (y < 0.5 ? 0.06 : 0.92), h * 0.03, h * 0.018); }
+  for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.08})`; g.fillRect(Math.random() * c.width, Math.random() * h, Math.random() * 14, 1); }
   m.map = new THREE.CanvasTexture(c);
-  m.map.colorSpace = THREE.SRGBColorSpace;
+  m.map.colorSpace = THREE.SRGBColorSpace; m.map.anisotropy = 4;
   return m;
 }
-const plain = (color: number) => new THREE.MeshLambertMaterial({ color });
+const plain = (color: number, roughness = 0.8, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 
 /** 银色喷泉 */
 export class Fountain extends Firework {
@@ -32,9 +50,13 @@ export class Fountain extends Firework {
   constructor(w: World) {
     super(w);
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.13, 0.34, 20, 1).translate(0, 0.17, 0),
-      [label('银泉', '#1c3f8f', '#f5d47a', 128, 128, 3), plain(0xd8dce4), plain(0x333333)]);
+      [label('银泉', '#1c3f8f', '#f5d47a', 256, 256, 3), plain(0xc9b48a), plain(0x333333)]);
     body.castShadow = true;
-    this.group.add(body);
+    // 塑料底座、纸筒口、泥封
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.03, 28).translate(0, 0.015, 0), plain(0x1b2c66, 0.35));
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(0.047, 0.007, 8, 24).rotateX(Math.PI / 2).translate(0, 0.34, 0), plain(0xb79a68));
+    base.castShadow = true;
+    this.group.add(body, base, lip);
     this.addFuse(0, 0.34, 0, 0.12);
   }
   private nozzle() { return this.group.localToWorld(new THREE.Vector3(0, 0.36, 0)); }
@@ -59,7 +81,7 @@ export class Fountain extends Firework {
       }
     }
     if (rand() < dt * 5) w.smoke.puff({ x: p.x, y: p.y + 1.2 * power, z: p.z }, { size: 0.15, grow: 1.4, life: 4, alpha: 0.13, up: 1 });
-    w.lights.flash(w.time, { x: p.x, y: 1.3, z: p.z }, [1, 0.88, 0.7], 15 * power * range(0.92, 1), 9);
+    w.lights.flash(w.time, { x: p.x, y: 1.3, z: p.z }, [1, 0.88, 0.7], 34 * power * range(0.92, 1), 9);
     w.heat(p, 0.95);
   }
 }
@@ -79,7 +101,7 @@ export class Rocket extends Firework {
     const mound = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.55, 1), plain(0xdfe8f5));
     mound.receiveShadow = true;
     const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.72, 5).translate(0, 0.36, 0), plain(0xb98a4e));
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.2, 10).translate(0.03, 0.62, 0), label('窜天', '#c3221f', '#ffd66b', 64, 128, 2));
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.2, 10).translate(0.03, 0.62, 0), label('窜天', '#c3221f', '#ffd66b', 128, 256, 2));
     const cone = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.06, 10).translate(0.03, 0.75, 0), plain(0x2e9e57));
     this.body.add(stick, tube, cone);
     this.group.add(mound, this.body);
@@ -143,8 +165,7 @@ export class Firecrackers extends Firework {
   constructor(w: World) {
     super(w);
     const n = Firecrackers.ROWS * Firecrackers.PER, o = new THREE.Object3D();
-    this.mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.017, 0.017, 0.085, 7), plain(0xd11f1c), n);
-    this.mesh.castShadow = true;
+    this.mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.017, 0.017, 0.085, 10), plain(0xc01a18, 0.6), n);
     this.mesh.frustumCulled = false;
     for (let r = 0; r < Firecrackers.ROWS; r++) for (let j = 0; j < Firecrackers.PER; j++) {
       const a = (j / Firecrackers.PER) * Math.PI * 2 + r * 0.8;
@@ -154,7 +175,7 @@ export class Firecrackers extends Firework {
       this.mesh.setMatrixAt(this.spots.length, o.matrix);
       this.spots.push(p);
     }
-    this.top = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.22, 14).translate(0, -0.16, 0), label('大吉', '#c81d1b', '#ffd45e', 96, 128, 3));
+    this.top = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.22, 14).translate(0, -0.16, 0), label('大吉', '#c81d1b', '#ffd45e', 192, 256, 3));
     this.group.add(this.mesh, this.top);
     this.addFuse(0, -2.14, 0, 0.14);
   }
@@ -170,7 +191,7 @@ export class Firecrackers extends Firework {
       snap(w, p, range(0.7, 1.15));
       w.debris.burst(p, 6);
       w.sound.play('pop', p, { gain: range(0.6, 1), rate: range(0.85, 1.25) });
-      w.lights.flash(w.time, p, [1, 0.66, 0.32], range(8, 13), 11);
+      w.lights.flash(w.time, p, [1, 0.66, 0.32], range(17, 26), 11);
       if (this.popped % 6 === 0) { w.heat({ x: p.x, y: 0.2, z: p.z }, 1.1); w.smoke.puff(p, { size: 0.15, grow: 1.8, life: 5, alpha: 0.22, speed: 1.3 }); }
       this.next += range(0.02, 0.085);
     }
@@ -195,7 +216,7 @@ export class Cake extends Firework {
   constructor(w: World) {
     super(w);
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.36, 0.56).translate(0, 0.18, 0),
-      [0, 1, 2, 3, 4, 5].map((i) => (i === 2 ? plain(0xd9a33a) : label('福', '#b3161b', '#ffcf5a'))));
+      [0, 1, 2, 3, 4, 5].map((i) => (i === 2 ? plain(0xb98a3a, 0.4, 0.5) : label(i > 3 ? '福' : '喜', '#b3161b', '#ffcf5a', 512, 330))));
     box.castShadow = box.receiveShadow = true;
     this.group.add(box);
     const tubes = new THREE.InstancedMesh(new THREE.CircleGeometry(0.045, 12).rotateX(-Math.PI / 2), plain(0x1a0f0c), 16);
@@ -275,7 +296,7 @@ export class Sparkler {
       }
     }
     if (rand() < dt * 4) w.smoke.puff(p, { size: 0.01, grow: 0.12, life: 1.6, alpha: 0.07, speed: 0.05 });
-    w.lights.flash(w.time, p, [1, 0.78, 0.45], 3 * grow * range(0.9, 1), 10);
+    w.lights.flash(w.time, p, [1, 0.78, 0.45], 7 * grow * range(0.9, 1), 10);
   }
   stop() { if (!this.done) { this.done = true; this.loop.stop(); } }
   dispose() {
