@@ -315,7 +315,7 @@ addEventListener('keydown', (e) => {
   if (/^Digit\d$/.test(e.code)) hud.select((Number(e.code.slice(5)) + 9) % 10);
   if (e.code === 'KeyF') igniteAll();
   if (e.code === 'KeyC') sweep();
-  if (e.code === 'Escape') hud.toggleSettings(false);
+  if (e.code === 'Escape') { hud.toggleSettings(false); hud.closeCard(0); }
 });
 addEventListener('keyup', (e) => held.delete(e.code));
 addEventListener('blur', () => held.clear());

@@ -19,7 +19,7 @@ const glow = (from: RGB, size: number): SparkStyle => ({ life: 0.06, drag: 1, si
 const GLOW_GOLD = glow([5, 3, 1], 0.045), GLOW_LIME = glow([2.4, 5, 1.6], 0.13);
 
 /** 黄纸螺旋桨翅膀，横穿一根蓝色小药筒 */
-function beeModel() {
+export function beeModel() {
   const g = new THREE.Group(), L = 0.13, wing = new THREE.PlaneGeometry(L * 2, 0.05, 28, 4).rotateX(-Math.PI / 2), p = wing.attributes.position!;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), k = Math.abs(x) / L, z = p.getZ(i) * (0.62 + 0.55 * Math.sin(Math.min(1, k * 1.15) * 1.9)) * Math.sqrt(Math.max(0, 1 - Math.max(0, (k - 0.8) / 0.2) ** 2));
@@ -301,6 +301,7 @@ export class Hen extends Firework {
     this.egg = new THREE.Mesh(new THREE.LatheGeometry(new THREE.SplineCurve(prof).getPoints(40), 40).rotateZ(-Math.PI / 2),
       new THREE.MeshPhysicalMaterial({ color, roughness: 0.22, clearcoat: 0.8, clearcoatRoughness: 0.15, transparent: true, opacity: 0.93, emissive: color, emissiveIntensity: 0.05, side: THREE.DoubleSide }));
     this.egg.position.set(0.15, 0.2, 0); this.egg.scale.setScalar(0.012); this.egg.castShadow = true;
+    this.egg.name = 'egg';
     this.group.add(this.egg);
     this.addFuse(0.14, 0.13, 0.02, 0.13);
   }

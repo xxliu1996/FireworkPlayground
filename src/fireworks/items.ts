@@ -338,18 +338,20 @@ export function launch(w: World, p: P3, kind: BurstKind) {
 const SHELL: SparkStyle = { life: 1.6, drag: 0.35, size: 0.09, trail: 0.06, grav: 1, flicker: 0.2, from: [5, 3, 1.1], to: [4, 1.8, 0.5] };
 
 /** 仙女棒：按住点燃，跟着鼠标走并留下光轨 */
+export function sparklerModel() {
+  const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.0016, 0.0016, 0.34, 8).translate(0, -0.17, 0), plain(0x777777, 0.4, 0.6));
+  const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0042, 0.2, 14).translate(0, -0.1, 0), plain(0x9a9da3));
+  return new THREE.Group().add(wire, coat);
+}
 export class Sparkler {
   readonly group = new THREE.Group();
   static DURATION = 40;
   private t = 0;
-  private burned: THREE.Mesh;
   private last?: THREE.Vector3;
   private loop;
   done = false;
   constructor(private w: World) {
-    const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.0016, 0.0016, 0.34, 5).translate(0, -0.17, 0), plain(0x777777));
-    this.burned = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0042, 0.2, 7).translate(0, -0.1, 0), plain(0x9a9da3));
-    this.group.add(wire, this.burned);
+    this.group.add(sparklerModel());
     w.sound.play('light', w_pos(this.group), { gain: 0.6 });
     this.loop = w.sound.loop('fizz', { x: 0, y: 1.6, z: 5.5 }, 0.45);
   }
@@ -394,11 +396,13 @@ export const YARD = { left: -6.8, right: 9.7, back: -8.7, front: 7.6, wall: 2.2 
 
 /** 摔炮：白薄纸裹着砂，拧出一截小尾巴 */
 function twist() {
-  const g = new THREE.LatheGeometry([[0, -0.016], [0.009, -0.0145], [0.0145, -0.008], [0.015, 0], [0.011, 0.008], [0.004, 0.014], [0.0035, 0.019], [0.007, 0.03], [0.009, 0.036]].map(([x, y]) => new THREE.Vector2(x, y)), 14), p = g.attributes.position!;
+  const g = new THREE.LatheGeometry(new THREE.SplineCurve([[0, -0.016], [0.009, -0.0145], [0.0145, -0.008], [0.015, 0], [0.011, 0.008], [0.004, 0.014], [0.0035, 0.019], [0.007, 0.03], [0.009, 0.036]].map(([x, y]) => new THREE.Vector2(x, y))).getPoints(36), 48), p = g.attributes.position!;
   for (let i = 0; i < p.count; i++) { const y = p.getY(i), a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + (y > 0.012 ? 0.45 : 0.08) * Math.sin(a * 5 + y * 260); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
   g.computeVertexNormals();
   return g;
 }
+
+export const snapperModel = () => { const m = new THREE.Mesh(twist(), plain(0xe9dfd0, 0.9)); m.castShadow = m.receiveShadow = true; return m; };
 
 /** 摔炮 */
 export class Snapper {
@@ -406,7 +410,7 @@ export class Snapper {
   done = false;
   private t = 0;
   constructor(private w: World, p: THREE.Vector3, private v: THREE.Vector3) {
-    this.mesh = new THREE.Mesh(twist(), plain(0xe9dfd0, 0.9));
+    this.mesh = snapperModel();
     this.mesh.position.copy(p);
   }
   update(dt: number) {

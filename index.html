@@ -28,6 +28,14 @@
       <label><input id="auto-ignite" type="checkbox"> 放下就点火</label>
       <label><input id="reduce-flash" type="checkbox"> 减少闪光</label>
     </section>
+    <section id="card" aria-hidden="true" hidden>
+      <canvas id="stage"></canvas>
+      <div class="info">
+        <h2><span id="card-name"></span><b id="card-verb"></b></h2>
+        <p id="card-about"></p>
+        <p id="card-hint"></p>
+      </div>
+    </section>
     <div class="bottom">
       <p id="hint" role="status" aria-live="polite"></p>
       <div class="row">

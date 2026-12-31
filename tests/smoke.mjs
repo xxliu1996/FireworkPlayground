@@ -1,5 +1,6 @@
 // 用真实 Chrome 燃放并截图。各场景互相独立，可并行：
-//   node tests/smoke.mjs                 全部场景并行
+//   node tests/smoke.mjs                 全部场景，同时跑 2 个（再多会互相抢显卡，反而更慢）
+//   node tests/smoke.mjs menu sky        只跑指定场景
 //   node tests/smoke.mjs --perf          单独测帧率（不要和别的一起跑）
 //   URL=... OUT=... 可改网址和截图目录
 import { chromium } from '@playwright/test';
@@ -59,6 +60,25 @@ const scenes = {
     for (let i = 0; i < 4; i++) { await t.go(2.1); await t.shot(String(i)); }
     await t.go(10); await t.shot('end'); t.ok((await t.info()).items.every((x) => x === 'spent'), '都应放完');
   },
+  async menu(t) {
+    // 图标都拍好了，不是空白。这里只看菜单，院子用低画质省显卡
+    await t.page.evaluate(() => { const q = document.getElementById('quality'); q.value = 'low'; q.dispatchEvent(new Event('change')); });
+    await t.page.waitForFunction(() => [...document.querySelectorAll('#bar canvas')].every((c) => c.width === 144), null, { timeout: 15000 });
+    t.ok(await t.page.evaluate(() => [...document.querySelectorAll('#bar canvas')].every((c) => c.getContext('2d').getImageData(0, 0, 144, 144).data.filter((v, i) => i % 4 === 3 && v > 200).length > 300)), '图标不应是空白');
+    const seen = () => t.page.evaluate(() => document.getElementById('card').hidden ? '' : document.getElementById('card-name').textContent);
+    const names = await t.page.$$eval('#bar span', (s) => s.map((x) => x.textContent));
+    for (let i = 0; i < names.length; i++) {
+      await t.page.hover(`#bar button:nth-child(${i + 1})`); await t.page.waitForTimeout(i ? 350 : 500);
+      const name = await seen(); t.ok(name === names[i], `悬停 ${names[i]} 应显示它的卡片，实际：${name}`);
+      await t.shot(`${i}`);
+    }
+    // 移到卡片上不会关，可以拖着转；移开才关
+    const b = await t.page.locator('#stage').boundingBox();
+    await t.page.mouse.move(b.x + 140, b.y + 200, { steps: 6 }); await t.page.waitForTimeout(350); t.ok(await seen(), '移到卡片上应保持打开');
+    await t.page.mouse.down(); await t.page.mouse.move(b.x + 60, b.y + 60, { steps: 4 }); await t.page.mouse.up(); await t.shot('drag');
+    await t.page.mouse.move(300, 200); await t.page.waitForTimeout(400); t.ok(!(await seen()), '移开后应关闭');
+    t.ok((await t.info()).items.length === 0, '看模型时不应放下烟花');
+  },
   async chain(t) {
     await t.page.click('#open-settings'); await t.page.uncheck('#auto-ignite'); await t.page.keyboard.press('Escape');
     for (const x of [560, 640, 720, 800, 880]) await t.page.mouse.click(x, 560);
@@ -96,11 +116,14 @@ if (process.argv.includes('--perf')) {
   }
   if (t.errors.length) { failed = true; console.error(t.errors.join('\n')); }
 } else {
-  await Promise.all(Object.entries(scenes).map(async ([name, run]) => {
+  const only = process.argv.slice(2), queue = Object.entries(scenes).reverse().filter(([n]) => !only.length || only.includes(n));
+  const one = async ([name, run]) => {
     const t = await open(name);
     try { await run(t); } catch (e) { t.errors.push(String(e)); }
     if (t.errors.length) { failed = true; console.error(`✗ ${name}\n  ` + [...new Set(t.errors)].join('\n  ')); } else console.log(`✓ ${name}`);
-  }));
+    await t.page.context().close();
+  };
+  await Promise.all([0, 1].map(async () => { while (queue.length) await one(queue.shift()); }));
 }
 await browser.close();
 process.exit(failed ? 1 : 0);
