@@ -129,7 +129,7 @@ scene.add(ring, aim);
 const settings = loadSettings();
 const hud = new Hud(settings, {
   select() { cancelLookUp(); dropSparkler(); charge = -1; },
-  sweep, igniteAll,
+  sweep, igniteAll, closer: (away) => { if (away) stepBack(); else visit(); },
   photo() { wantPhoto = true; },
   change: applySettings,
 });
@@ -143,6 +143,7 @@ function remove(it: Firework) {
   it.dispose();
   items.splice(items.indexOf(it), 1);
   for (const [k, v] of hooked) if (v === it) hooked.delete(k);
+  if (visiting === it) stepBack();
 }
 function sweep() {
   const n = items.filter((i) => i.state === 'spent').length + debris.count;
@@ -167,11 +168,54 @@ function add(e: Entry, x: number, y: number, z: number) {
   it.group.position.set(x, y, z);
   if (e.mode === 'place') it.group.rotation.y = range(-0.3, 0.3);
   scene.add(it.group);
-  items.push(it);
+  items.push(it); entries.set(it, e);
   redrawShadows();
   if (settings.autoIgnite) it.ignite();
   else hud.hint('再点它一下就点火，或按 F 全部点燃');
   return it;
+}
+
+// ───────── 走动：goal 是要走到的位置，镜头平滑跟过去
+const HOME = new THREE.Vector3(0, 1.65, 6.2), goal = HOME.clone(), entries = new WeakMap<Firework, Entry>();
+let goalYaw: number | undefined, visiting: Firework | undefined;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+/** 不穿墙，不踩着烟花 */
+function keepInside(p: THREE.Vector3) {
+  p.x = Math.max(YARD.left + 0.6, Math.min(YARD.right - 0.6, p.x));
+  p.z = Math.max(YARD.back + 0.8, Math.min(6.8, p.z));
+  p.y = Math.max(0.35, Math.min(HOME.y, p.y));
+  const out = (x: number, z: number, r: number) => {
+    const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
+    if (d < r) { p.x = x + (d > 1e-3 ? dx / d : 0) * r; p.z = z + (d > 1e-3 ? dz / d : 1) * r; }
+  };
+  for (const [x, z, b] of BLOCKED) out(x, z, b + 0.3);
+  for (const i of items) if (i.group.position.y < 1) out(i.group.position.x, i.group.position.z, i.radius + 0.3);
+}
+/** 凑到一样烟花跟前蹲下看；不指定就看最近放的那个 */
+function visit(it = [...items].reverse().find((i) => i.state !== 'spent') ?? items.at(-1)) {
+  if (!it) { hud.hint('先放一个烟花，再凑近看'); return; }
+  const [far, eye, aim] = entries.get(it)?.near ?? [2.5, 1.45, 0.4], c = it.group.position, a = it.group.rotation.y;
+  goal.set(c.x + Math.sin(a) * far, (c.y > 1 ? 0 : c.y) + eye, c.z + Math.cos(a) * far);
+  keepInside(goal);
+  const dx = goal.x - c.x, dz = goal.z - c.z;
+  goalYaw = look.yaw + Math.atan2(Math.sin(Math.atan2(dx, dz) - look.yaw), Math.cos(Math.atan2(dx, dz) - look.yaw)); // 走近路转过去
+  look.home = Math.atan2(c.y + aim - goal.y, Math.hypot(dx, dz)); look.auto = true;
+  visiting = it;
+}
+function stepBack() {
+  visiting = undefined;
+  goal.copy(HOME); goalYaw = Math.round(look.yaw / (Math.PI * 2)) * Math.PI * 2;
+  look.home = 0.02; look.auto = true;
+}
+/** 滚轮：朝鼠标指的地方走近，或者往原位退 */
+function dolly(delta: number) {
+  const k = 1 - Math.exp(-Math.min(300, Math.abs(delta)) * 0.0016);
+  visiting = undefined; goalYaw = undefined;
+  if (delta > 0) { goal.lerp(HOME, k); look.home += (0.02 - look.home) * k; keepInside(goal); return; }
+  const p = groundPoint();
+  if (p && p.z > YARD.back && p.distanceTo(camera.position) < 25) { if (p.distanceTo(goal) > 0.85) goal.lerp(p, k); }
+  else goal.add(new THREE.Vector3(-Math.sin(look.yaw), 0, -Math.cos(look.yaw)).multiplyScalar(k * 4));
+  keepInside(goal);
 }
 
 // ───────── 视角
@@ -182,14 +226,26 @@ function turn(dx: number, dy: number) {
   look.pitch = Math.max(-1.1, Math.min(1.4, look.pitch + dy));
   look.home = Math.min(look.pitch, 0.12);
   look.auto = false;
+  goalYaw = undefined;
 }
 const held = new Set<string>();
 function updateLook(dt: number) {
   const s = 1.5 * dt;
-  if (held.has('KeyA') || held.has('ArrowLeft')) turn(s, 0);
-  if (held.has('KeyD') || held.has('ArrowRight')) turn(-s, 0);
-  if (held.has('KeyW') || held.has('ArrowUp')) turn(0, s);
-  if (held.has('KeyS') || held.has('ArrowDown')) turn(0, -s);
+  if (held.has('ArrowLeft')) turn(s, 0);
+  if (held.has('ArrowRight')) turn(-s, 0);
+  if (held.has('ArrowUp')) turn(0, s);
+  if (held.has('ArrowDown')) turn(0, -s);
+  const fwd = Number(held.has('KeyW')) - Number(held.has('KeyS')), right = Number(held.has('KeyD')) - Number(held.has('KeyA'));
+  if (fwd || right) {
+    const v = (2.4 * dt) / Math.hypot(fwd, right), sin = Math.sin(look.yaw), cos = Math.cos(look.yaw);
+    goal.x += (-sin * fwd + cos * right) * v; goal.z += (-cos * fwd - sin * right) * v;
+    visiting = undefined; goalYaw = undefined;
+    keepInside(goal);
+  }
+  const follow = calm.matches ? 1 : 1 - Math.exp(-(visiting || goalYaw !== undefined ? 3.2 : 9) * dt);
+  camera.position.lerp(goal, follow);
+  if (goalYaw !== undefined) look.yaw += (goalYaw - look.yaw) * follow;
+  Object.assign(world.eye, { x: camera.position.x, y: camera.position.y, z: camera.position.z });
   const sky = world.skyUntil > world.time;
   if (look.auto) look.pitch += ((sky ? world.skyPitch : look.home) - look.pitch) * (1 - Math.exp(-(sky ? 2 : 1.6) * dt));
   else if (!sky) { look.auto = true; look.home = look.pitch; }
@@ -207,7 +263,7 @@ const ray = () => { caster.setFromCamera(mouse, camera); return caster.ray; };
 const groundPoint = () => ray().intersectPlane(plane, new THREE.Vector3());
 
 function canPlace(p: THREE.Vector3, r: number) {
-  if (p.x < YARD.left + 0.3 || p.x > YARD.right - 0.3 || p.z < YARD.back + 0.5 || p.z > camera.position.z - 1.6) return false;
+  if (p.x < YARD.left + 0.3 || p.x > YARD.right - 0.3 || p.z < YARD.back + 0.5 || p.z > 5.6 || Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < r + 0.45) return false;
   if (BLOCKED.some(([x, z, b]) => Math.hypot(p.x - x, p.z - z) < b + r)) return false;
   return items.every((i) => i.group.position.y > 1 || Math.hypot(p.x - i.group.position.x, p.z - i.group.position.z) > i.radius + r);
 }
@@ -224,13 +280,14 @@ function nearestHook(): number {
   });
   return best;
 }
-function pickIdle(): Firework | undefined {
+function pickItem(idle: boolean): Firework | undefined {
   const r = ray(), c = new THREE.Vector3();
-  return items.find((i) => i.state === 'idle' && r.distanceToPoint(i.group.getWorldPosition(c).add(new THREE.Vector3(0, i.group.position.y > 1 ? -1.1 : 0.25, 0))) < (i.group.position.y > 1 ? 0.6 : 0.32));
+  return items.find((i) => (i.state === 'idle') === idle && r.distanceToPoint(i.group.getWorldPosition(c).add(new THREE.Vector3(0, i.group.position.y > 1 ? -1.1 : 0.25, 0))) < (i.group.position.y > 1 ? 0.6 : 0.32));
 }
 function click() {
-  const it = pickIdle();
+  const it = pickItem(true), seen = pickItem(false);
   if (it) { it.ignite(); return; }
+  if (seen && seen !== visiting && entries.get(seen)?.mode !== 'hang') { visit(seen); return; }
   const e = hud.current;
   if (e.mode === 'hang') {
     const h = nearestHook();
@@ -307,7 +364,8 @@ canvas.addEventListener('pointercancel', release);
 canvas.addEventListener('pointerleave', () => { over = false; });
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  if (hud.current.mode === 'insert') tilt = Math.max(-0.5, Math.min(0.9, tilt + Math.sign(e.deltaY) * -0.04));
+  if (hud.current.mode !== 'insert') dolly(e.deltaY);
+  else tilt = Math.max(-0.5, Math.min(0.9, tilt + Math.sign(e.deltaY) * -0.04));
 }, { passive: false });
 addEventListener('keydown', (e) => {
   if (!playing || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
@@ -317,6 +375,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyB') hud.toggleLibrary();
   if (e.code === 'KeyF') igniteAll();
   if (e.code === 'KeyC') sweep();
+  if (e.code === 'KeyV') { if (visiting) stepBack(); else visit(pickItem(false) ?? pickItem(true)); }
   if (e.code === 'Escape') { hud.toggleSettings(false); hud.toggleLibrary(false); hud.closeCard(0); }
 });
 addEventListener('keyup', (e) => held.delete(e.code));
@@ -325,12 +384,12 @@ addEventListener('resize', resize);
 document.addEventListener('visibilitychange', () => audio.suspend(document.hidden));
 
 function updateGuides() {
-  const e = hud.current, busy = !playing || !over || !!down?.moved;
+  const e = hud.current, busy = !playing || !over || !!down?.moved || !!visiting;
   const p = busy || !['place', 'insert', 'throw'].includes(e.mode) ? null : groundPoint();
   ring.visible = !!p && p.z > YARD.back && p.distanceTo(camera.position) < 30;
   if (p && ring.visible) {
     const r = e.r ?? (e.mode === 'throw' ? 0.12 : 0.24);
-    const ok = e.mode === 'throw' || canPlace(p, r) || !!pickIdle();
+    const ok = e.mode === 'throw' || canPlace(p, r) || !!pickItem(true);
     ring.position.set(p.x, groundHeight(p.x, p.z) + 0.05, p.z);
     ring.scale.setScalar(r * (charge > 0 ? 1 + Math.min(1, charge) * 2 : 1));
     ring.material.color.set(e.mode === 'throw' ? 0xffce55 : ok ? 0x5ff08a : 0xff4b3a);
@@ -385,7 +444,7 @@ function step(dt: number) {
 function frame(dt: number) {
   sparks.update(world.time, camera, renderer.domElement.height);
   smoke.update(world.time);
-  world.plumes.update(world.time);
+  world.plumes.update(world.time, camera, renderer.domElement.height);
   composer.render(dt);
   if (wantPhoto) takePhoto();
 }
@@ -401,6 +460,7 @@ function loop(now: number) {
   if (real < 0.25) autoQuality(real);
   if (!probe.hold) step(Math.min(real, 0.05));
   frame(real);
+  hud.setCloser(items.length > 0, !!visiting || goal.distanceTo(HOME) > 1.5);
   $('hud').classList.toggle('quiet', world.skyUntil > world.time || !!sparkler);
 }
 
@@ -426,4 +486,4 @@ start.onclick = () => {
 };
 
 // 仅供自动化测试读取状态
-if (params.has('debug')) Object.assign(window, { __fp: { probe, pick: (id: string) => hud.pick(id), frame, items, world, sparks, camera, look, renderer, advance(sec: number) { for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); }, info: () => ({ level, avg, items: items.map((i) => i.state) }) } });
+if (params.has('debug')) Object.assign(window, { __fp: { probe, hud, visit, stepBack, pick: (id: string) => hud.pick(id), frame, items, world, sparks, camera, look, renderer, advance(sec: number) { for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); }, info: () => ({ level, avg, items: items.map((i) => i.state) }) } });

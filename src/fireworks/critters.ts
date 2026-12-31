@@ -53,12 +53,14 @@ export class Bees extends Firework {
     super(w);
     for (let i = 0; i < 4; i++) {
       const m = beeModel(), a = i * 1.57 + 0.5;
-      m.position.set(Math.cos(a) * 0.13, 0.03 + i * 0.004, Math.sin(a) * 0.11);
+      m.position.set(Math.cos(a) * 0.13, 0.02 + i * 0.003, Math.sin(a) * 0.11);
       m.rotation.set(range(-0.08, 0.08), a + 0.7, range(-0.08, 0.08));
       this.group.add(m);
       this.bees.push({ m, p: V(), v: V(), spin: 0, a: m.rotation.y, delay: i * 0.85 + range(0, 0.2), phase: 0, drift: rand() * 6 });
     }
-    this.addFuse(0.02, 0.03, 0.05, 0.13);
+    // 引线接在第一只的药筒口上
+    const b = this.bees[0]!.m, end = V(0, 0, 0.049).applyEuler(b.rotation).add(b.position);
+    this.addFuse(end.x, end.y, end.z, 0.13, 1.15);
   }
   protected override start() {
     this.w.heat(this.fuseTip(), 0.7);
@@ -135,14 +137,17 @@ export class GroundBees extends Firework {
       c.fillStyle = '#231a10'; c.fillRect(12, 24, 40, 5); c.fillRect(12, 36, 40, 5);
     });
     for (let i = 0; i < 10; i++) {
-      const m = new THREE.Mesh(geo, [plain([0xc9241f, 0x1f7f4a, 0xd8a324][i % 3]!, 0.5), top(), plain(0x8d7654)]), a = i * 2.4, r = 0.042 * Math.sqrt(i);
-      m.position.set(Math.cos(a) * r * 1.3, 0.014 + (i < 3 ? 0.022 : 0), Math.sin(a) * r * 1.3);
-      m.rotation.set(range(-0.15, 0.15), rand() * 6, range(-0.15, 0.15));
+      const m = new THREE.Mesh(geo, [plain([0xc9241f, 0x1f7f4a, 0xd8a324][i % 3]!, 0.5), top(), plain(0x8d7654)]), top3 = i < 3;
+      // 底下七个挨着摆一圈，上面三个压在它们身上
+      const a = top3 ? i * 2.094 + 0.3 : i * 1.047, r = top3 ? 0.04 : i === 9 ? 0 : 0.071;
+      m.position.set(Math.cos(a) * r, top3 ? 0.0345 : 0.012, Math.sin(a) * r);
+      m.rotation.set(range(-0.02, 0.02), rand() * 6, range(-0.02, 0.02));
       m.castShadow = true;
       this.group.add(m);
       this.discs.push({ m, p: V(), v: V(), a: rand() * 6, delay: i * 0.3 + range(0, 0.25), life: range(3.4, 4.6), turn: range(-3, 3), done: false });
     }
-    this.addFuse(0, 0.04, 0.02, 0.12);
+    const top0 = this.discs[0]!.m.position;
+    this.addFuse(top0.x, 0.045, top0.z, 0.12);
   }
   protected override start() {
     this.w.heat(this.fuseTip(), 0.7);
@@ -300,10 +305,10 @@ export class Hen extends Firework {
     const color = [0xe23a30, 0xf08aa0, 0xf3b63c][Math.floor(rand() * 3)]!;
     this.egg = new THREE.Mesh(new THREE.LatheGeometry(new THREE.SplineCurve(prof).getPoints(40), 40).rotateZ(-Math.PI / 2),
       new THREE.MeshPhysicalMaterial({ color, roughness: 0.22, clearcoat: 0.8, clearcoatRoughness: 0.15, transparent: true, opacity: 0.93, emissive: color, emissiveIntensity: 0.05, side: THREE.DoubleSide }));
-    this.egg.position.set(0.15, 0.2, 0); this.egg.scale.setScalar(0.012); this.egg.castShadow = true;
+    this.egg.position.set(0.139, 0.2, 0); this.egg.scale.setScalar(0.012); this.egg.castShadow = true;
     this.egg.name = 'egg';
     this.group.add(this.egg);
-    this.addFuse(0.14, 0.13, 0.02, 0.13);
+    this.addFuse(0.127, 0.165, 0, 0.13, 1.95); // 纸板后缘、气球嘴下方
   }
   private tail() { return this.group.localToWorld(V(0.17, 0.17, 0.02)); }
   protected override start() {
@@ -371,7 +376,7 @@ export class Dog extends Firework {
     this.snake = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
     this.snake.frustumCulled = false; this.snake.visible = false; this.snake.castShadow = true;
     this.group.add(this.snake);
-    this.addFuse(0.155, 0.21, 0.015, 0.12);
+    this.addFuse(0.147, 0.206, 0, 0.12, 1.4); // 尾巴下面，朝后伸
   }
   private butt() { return V(0.155, 0.21, 0); }
   protected override start() {

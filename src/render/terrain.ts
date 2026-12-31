@@ -51,9 +51,9 @@ export function groundHeight(x: number, z: number): number {
   for (const p of cells.get(cell(x, z)) ?? NONE) {
     const dx = x - p.x, dz = z - p.z;
     if (dx * dx + dz * dz > 0.09) continue;
-    const u = (dx * p.c + dz * p.s) / 0.165, v = (-dx * p.s + dz * p.c) / 0.07, r = Math.sqrt(u * u + v * v);
-    h -= 0.05 * (1 - smooth(0.7, 1.1, r));
-    h += 0.014 * smooth(0.9, 1.25, r) * (1 - smooth(1.3, 1.9, r));
+    const u = (dx * p.c + dz * p.s) / 0.17, v = (-dx * p.s + dz * p.c) / 0.085, r = Math.sqrt(u * u + v * v);
+    h -= 0.05 * (1 - smooth(0.3, 1.35, r)); // 坡要比网格宽，不然走近看全是锯齿
+    h += 0.014 * smooth(0.9, 1.45, r) * (1 - smooth(1.45, 2.1, r));
   }
   return h;
 }

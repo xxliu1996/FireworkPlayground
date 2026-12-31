@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Loop } from '../audio/AudioEngine';
 import type { SparkStyle } from '../render/SparkSystem';
 import { rand, range } from '../core/random';
-import { ropeMaterial } from './models';
+import { plain, ropeMaterial } from './models';
 import type { World } from './world';
 
 export type State = 'idle' | 'fuse' | 'burning' | 'spent';
@@ -22,16 +22,20 @@ export abstract class Firework {
 
   constructor(protected w: World) {}
 
-  protected addFuse(x: number, y: number, z: number, len = 0.16) {
+  /** 根部 (x,y,z) 要落在本体表面上；lean 是朝 +x 倒下的角度，0 朝上，π 朝下 */
+  protected addFuse(x: number, y: number, z: number, len = 0.16, lean = 0.5) {
     this.fuseLen = len;
     this.fuseMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 0, 0], [0.12, 0.35, 0.05], [-0.06, 0.7, -0.04], [0, 1, 0]].map(([x, y, z]) => new THREE.Vector3(x! * len, y! * len, z! * len))), 16, 0.0034, 7),
       ropeMaterial('#7f9068', '#4d5a3c'));
     this.fuseMesh.position.set(x, y, z);
-    this.fuseMesh.rotation.z = -0.5;
-    this.group.add(this.fuseMesh);
+    this.fuseMesh.rotation.z = -lean;
+    this.fuseMesh.name = 'fuse';
+    // 根部裹一圈纸，把引线扎在本体上
+    const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.0048, 0.0062, 0.016, 10), plain(0xcbb78a));
+    wrap.position.copy(this.fuseMesh.position); wrap.rotation.z = -lean;
+    this.group.add(wrap, this.fuseMesh);
+    return [wrap, this.fuseMesh];
   }
-  /** 引线从尾部垂下来 */
-  protected fuseDown() { this.fuseMesh!.rotation.z = Math.PI - 0.5; }
   /** 引线当前燃点的世界坐标 */
   fuseTip(): THREE.Vector3 {
     this.group.updateWorldMatrix(true, true);

@@ -138,9 +138,13 @@ export class Football extends Firework {
 
 // ───────── 七彩祥云
 const DYES: RGB[] = [[1, 0.05, 0.05], [1, 0.62, 0.04], [0.05, 0.27, 1], [0.2, 0.72, 0.16], [0.42, 0.14, 0.85], [1, 0.76, 0.5], [1, 0.3, 0.04], [0.04, 0.62, 0.78]];
-const BRIGHT = DYES.filter((_, i) => i !== 5);
+const CREAM: RGB = [1, 0.72, 0.46];
 const DRAG = 0.95, GRAV = 0.42;
-const TWINKLE: SparkStyle = { life: 2.2, drag: DRAG, size: 0.085, trail: 0.02, grav: GRAV, flicker: 0.75, from: [5.5, 5.2, 4.8], to: [4.2, 3.4, 2.6] };
+const star = (c: RGB, flicker: number, size: number): SparkStyle => ({ life: 1, drag: DRAG, size, trail: 0.025, grav: GRAV, flicker, from: [5.5, 5, 4.2], to: c });
+const TWINKLE = star([5, 4.6, 4], 0.85, 0.11);
+/** 染色烟的星：先白亮，再透出自己的颜色 */
+const HEADS = DYES.map((c) => star([1.4 + c[0] * 2.4, 1 + c[1] * 2.4, 0.8 + c[2] * 2.4], 0.5, 0.05));
+const POP: SparkStyle = { life: 0.3, drag: 1, size: 0.75, trail: 0, grav: 0, flicker: 0.2, from: [5, 4.4, 3.4], to: [2.4, 1, 0.3] };
 const RISE: SparkStyle = { life: 1.6, drag: 0.35, size: 0.05, trail: 0.05, grav: 1, flicker: 0.4, from: [3, 1.6, 0.6], to: [1.6, 0.5, 0.1] };
 
 function cloudBox() {
@@ -166,7 +170,7 @@ function cloudBox() {
   return g;
 }
 
-/** 四轮，每轮五发扇形齐射；每发炸成一把拖着彩色烟丝的星，铺成一条横贯天空的彩云 */
+/** 三轮，每轮五发扇形齐射；每发散成十来把拖着彩色细烟的小星，连成一条彩云 */
 export class Clouds extends Firework {
   override radius = 0.42;
   protected override fuseTime = 2;
@@ -174,12 +178,12 @@ export class Clouds extends Firework {
   constructor(w: World) { super(w); this.group.add(cloudBox()); this.addFuse(0.35, 0.18, 0.05, 0.18); }
   protected burn(_dt: number) {
     const w = this.w;
-    while (this.volley < 4 && this.t >= this.volley * 2.5) {
+    while (this.volley < 3 && this.t >= this.volley * 2.7) {
       const v = this.volley++;
       for (let i = 0; i < 5; i++) w.after(i * 0.07, () => this.launch((i - 2) * 10 + range(-3, 3), v, i));
       if (v === 0) w.heat(this.group.localToWorld(V(0, 0.3, 0)), 0.9);
     }
-    if (this.t > 10.6) this.finish();
+    if (this.t > 8.4) this.finish();
   }
   private launch(tx: number, v: number, i: number) {
     const w = this.w, p = this.group.localToWorld(V((i - 2) * 0.135, 0.34, v % 2 ? 0.075 : -0.075));
@@ -194,15 +198,28 @@ export class Clouds extends Firework {
   }
   private bloom(e: P3, i: number) {
     const w = this.w;
-    for (let k = 0; k < 10; k++) {
-      const d = onSphere(), s = range(8, 17), burn = range(1.6, 2.6), spread = range(2, 4.2), white = rand() < 0.16;
-      if (Math.abs(d[0]) < 0.3) d[0] = Math.sign(d[0]) * range(0.3, 0.8); // 不正对镜头，免得烟丝叠成一圈
-      const v = { x: d[0] * s * 1.2, y: Math.abs(d[1]) * s * 0.75 + range(-1.5, 3), z: d[2] * s * 0.7 }, from = { x: e.x + d[0] * 2.4 + range(-2, 2), y: e.y + d[1] * 2.4 + range(-2, 2), z: e.z + d[2] * 2.4 };
-      w.plumes.emit(from, v, burn, white ? DYES[5]! : pick(BRIGHT), spread, DRAG, GRAV, range(7.5, 10));
-      // 前端的小火点和烟丝走同一条弹道
-      for (let j = 0; j < (white ? 26 : 9); j++) { const o = onSphere(), r = spread * Math.sqrt(rand()); w.sparks.emit(from, v.x + o[0] * r, v.y + o[1] * r, v.z + o[2] * r, TWINKLE, 0, (burn / TWINKLE.life) * range(0.8, white ? 1.6 : 1.05), white ? 1.1 : 0.75); }
+    for (let k = 0; k < 11; k++) {
+      // 弹壳里装着十来个小药包，散开后各自朝一个方向炸成一把
+      const o = onSphere(), delay = range(0, 0.4), hue = rand() < 0.2 ? 5 : pick([0, 0, 1, 1, 2, 3, 4, 6, 7]), white = hue === 5, dye = DYES[hue]!;
+      const from = { x: e.x + o[0] * range(1, 8), y: e.y + o[1] * range(1, 4.5), z: e.z + o[2] * range(1, 6) };
+      const d = V(o[0] * 1.2 + range(-0.5, 0.5), o[1] * 0.6 + range(0, 0.7), o[2] * 0.6 + range(-0.3, 0.3)).normalize();
+      const s = range(5, 11.5) * (white ? 1.2 : 1), burn = range(1.1, 1.9) * (white ? 1.25 : 1), cone = range(0.16, 0.3), light: RGB = [d.x, d.y, d.z];
+      for (let j = 0; j < 34; j++) {
+        const q = onSphere(), c = cone * Math.sqrt(rand()) * s * 1.25, v = s * range(0.72, 1.12), own = burn * range(0.75, 1.1), tone = range(0.78, 1.18);
+        const vx = d.x * v + q[0] * c, vy = d.y * v + q[1] * c, vz = d.z * v + q[2] * c;
+        const at = { x: from.x + q[1] * 0.4, y: from.y + q[2] * 0.4, z: from.z + q[0] * 0.4 };
+        w.plumes.thread(at, vx, vy, vz, own, [dye[0] * tone, dye[1] * tone, dye[2] * tone], range(0.035, 0.06), DRAG, GRAV, range(5.5, 9), delay);
+        w.sparks.emit(at, vx, vy, vz, white ? TWINKLE : HEADS[hue]!, delay, own * (white ? range(1, 1.5) : 1), range(0.7, 1.25));
+      }
+      // 根部翻滚的奶油色浓烟，往前渐渐染上颜色
+      for (let j = 0; j < 18; j++) {
+        const u = (j / 18) ** 1.5, at = u * burn * 0.6, p = positionAt(from, d.x * s, d.y * s, d.z * s, DRAG, GRAV, at), q = onSphere(), r = 0.42 + at * cone * 2.2, m = Math.min(1, u * 1.9);
+        const c: RGB = [CREAM[0] + (dye[0] - CREAM[0]) * m, CREAM[1] + (dye[1] - CREAM[1]) * m, CREAM[2] + (dye[2] - CREAM[2]) * m];
+        w.plumes.puff({ x: p.x + q[0] * r, y: p.y + q[1] * r, z: p.z + q[2] * r }, light, c, 0.92 - 0.6 * m, 0.2, range(0.42, 0.78) * (1 + m * 0.8), m * 0.9, range(6, 9), delay + at * 0.7);
+      }
+      w.sparks.emit(from, 0, 0, 0, POP, delay, range(0.7, 1.3), range(0.6, 1.1));
     }
-    w.smoke.puff(e, { size: 1.5, grow: 6, life: 7, alpha: 0.16, speed: 1, up: 0 });
+    for (let k = 0; k < 2; k++) w.smoke.puff({ x: e.x + range(-5, 5), y: e.y + range(-3, 2), z: e.z - 5 }, { size: 3, grow: 9, life: 7, alpha: 0.13, speed: 1, up: 0 });
     w.lights.flash(w.time, e, [0.85, 0.95, 1], 420, 1.6, i === 0);
     w.sound.play(i % 2 ? 'crack' : 'boom', e, { gain: 0.7, priority: i === 0 });
     if (i % 2) w.after(1, () => w.sound.play('crackle', e, { gain: 0.8 }));

@@ -29,13 +29,15 @@ export class Hud {
   /** 最近选过的排在后面，下方满了就换掉最久没用的 */
   private recent: string[] = [];
   private kind = '';
+  private away = false;
   current: Entry;
 
   constructor(readonly settings: Settings, private on: {
-    select(e: Entry): void; sweep(): void; igniteAll(): void; photo(): void; change(s: Settings, muted: boolean): void;
+    select(e: Entry): void; sweep(): void; igniteAll(): void; closer(away: boolean): void; photo(): void; change(s: Settings, muted: boolean): void;
   }) {
     this.current = find(settings.bar.includes('fountain') ? 'fountain' : settings.bar[0]!)!;
     this.buildLibrary();
+    $('closer').onclick = () => { this.on.closer(this.away); $('closer').blur(); };
     this.drawBar();
     $('card').onpointerenter = () => clearTimeout(this.cardTimer);
     $('card').onpointerleave = () => this.closeCard();
@@ -151,6 +153,13 @@ export class Hud {
       this.wire(use, e);
       return t;
     }));
+  }
+  /** “凑近看”按钮：院子里有烟花才出现，走近后变成“站回去” */
+  setCloser(any: boolean, away: boolean) {
+    const b = $('closer'), label = away ? '站回去' : '凑近看';
+    this.away = away;
+    b.hidden = !any && !away;
+    if (b.firstChild!.textContent !== label) b.firstChild!.textContent = label;
   }
   get libraryOpen() { return !$('library').hidden; }
   toggleLibrary(open = !this.libraryOpen) {

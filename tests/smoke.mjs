@@ -82,6 +82,26 @@ const scenes = {
     await t.page.mouse.move(300, 200); await t.page.waitForTimeout(400); t.ok(!(await seen()), '移开后应关闭');
     t.ok((await t.info()).items.length === 0, '看模型时不应放下烟花');
   },
+  async near(t) {
+    await t.hold();
+    const cam = () => t.page.evaluate(() => { const c = window.__fp.camera.position, i = window.__fp.items.at(-1).group.position; return Math.hypot(c.x - i.x, c.z - i.z); });
+    for (const [id, x, times] of [['hen', 500, [3, 3]], ['dog', 940, [3.5, 5]], ['spinners', 720, [3]]]) {
+      await t.pick(id); await t.page.mouse.click(x, 575);
+      const far = await cam(); await t.page.keyboard.press('v');
+      for (const [i, s] of times.entries()) { await t.go(s); await t.shot(`${id}-${i}`); }
+      const d = await cam(); t.ok(d < 1.8 && d < far, `${id} 应走到跟前：${d}`);
+      await t.page.click('#closer'); await t.go(3); t.ok(await cam() > d + 1, `${id} 应能站回去`);
+    }
+    // 点一下放好的烟花也能凑近；滚轮能走近
+    await t.go(12); await t.page.mouse.move(500, 560); const a = await cam();
+    for (let i = 0; i < 6; i++) await t.page.mouse.wheel(0, -120);
+    await t.go(1.5); await t.shot('wheel');
+    const z = await t.page.evaluate(() => window.__fp.camera.position.z); t.ok(z < 5, '滚轮应走近：' + z + ' ' + a);
+    await t.page.keyboard.down('w'); await t.go(1); await t.page.keyboard.up('w'); await t.go(0.5);
+    t.ok(await t.page.evaluate(() => window.__fp.camera.position.z) < z - 1, 'W 应往前走');
+    await t.page.keyboard.down('w'); await t.go(20); await t.page.keyboard.up('w');
+    t.ok(await t.page.evaluate(() => { const c = window.__fp.camera.position; return c.z > -8 && Math.abs(c.x) < 9.2; }), '不应穿墙'); await t.shot('wall');
+  },
   async football(t) {
     await t.hold();
     await t.pick('football'); await t.page.mouse.click(720, 560); await t.page.mouse.click(980, 560); await t.go(1.7);

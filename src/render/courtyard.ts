@@ -105,7 +105,7 @@ export function buildCourtyard(assets: Assets) {
     mesh.receiveShadow = true;
     root.add(mesh);
   };
-  terrain(-7.4, 10, -9.2, 9.4, 310, 330, true);
+  terrain(-7.4, 10, -9.2, 9.4, 400, 420, true);
   for (const [a, b, c, d] of [[-120, 120, -130, -9.1], [9.9, 60, -9.1, 40], [-60, -7.3, -9.1, 40]] as const) terrain(a, b, c, d, 70, 50, false);
 
   // ── 石板：不规则边缘，表面磨损

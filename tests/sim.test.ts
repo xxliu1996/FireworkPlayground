@@ -53,6 +53,36 @@ describe('烟花', () => {
   });
 });
 
+describe('引线', () => {
+  const tri = new THREE.Triangle(), hit = new THREE.Vector3();
+  /** 点到其它部件表面的最近距离 */
+  const gap = (root: THREE.Object3D, skip: THREE.Object3D[], p: THREE.Vector3) => {
+    let best = 1;
+    root.traverseVisible((o) => {
+      if (!(o instanceof THREE.Mesh) || skip.includes(o)) return;
+      const g = o.geometry, pos = g.attributes.position as THREE.BufferAttribute, n = g.index ? g.index.count : pos.count, m = new THREE.Matrix4();
+      for (let k = 0; k < (o instanceof THREE.InstancedMesh ? o.count : 1); k++) {
+        if (o instanceof THREE.InstancedMesh) { o.getMatrixAt(k, m); m.premultiply(o.matrixWorld); } else m.copy(o.matrixWorld);
+        if (Math.abs(m.determinant()) < 1e-12) continue;
+        for (let i = 0; i < n; i += 3) {
+          for (const [j, v] of [tri.a, tri.b, tri.c].entries()) v.fromBufferAttribute(pos, g.index ? g.index.getX(i + j) : i + j).applyMatrix4(m);
+          best = Math.min(best, tri.closestPointToPoint(p, hit).distanceTo(p));
+        }
+      }
+    });
+    return best;
+  };
+  for (const e of CATALOG.filter((c) => c.create)) it(`${e.name} 的引线连着本体，也不穿过别处`, () => {
+    const g = e.create!(world()).group;
+    g.updateMatrixWorld(true);
+    const fuse = g.getObjectByName('fuse') as THREE.Mesh, wrap = fuse.parent!.children[fuse.parent!.children.indexOf(fuse) - 1]!;
+    expect(gap(g, [fuse, wrap], fuse.localToWorld(new THREE.Vector3())), '根部离本体').toBeLessThan(0.0075);
+    // 沿引线中心线往外走，离开根部后不应再碰到任何部件
+    const path = (fuse.geometry as THREE.TubeGeometry).parameters.path;
+    for (const t of [0.35, 0.5, 0.65, 0.8, 1]) expect(gap(g, [fuse, wrap], fuse.localToWorld(path.getPoint(t))), `引线 ${t} 处`).toBeGreaterThan(0.004);
+  });
+});
+
 it('环形缓冲绕回时分两段上传', () => {
   const s = new SparkSystem(10), cam = new THREE.PerspectiveCamera();
   const st = { life: 1, drag: 1, size: 1, trail: 0, grav: 0, flicker: 0, from: [1, 1, 1], to: [1, 1, 1] } as const;

@@ -68,6 +68,7 @@ export class Rocket extends Firework {
     const mound = new THREE.Mesh(moundGeometry(), plain(0xdde5f0, 0.9));
     mound.receiveShadow = true;
     const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0055, 0.74, 7).translate(0, 0.37, 0), plain(0xa8324a, 0.7));
+    stick.name = 'stick';
     // 斜纹彩纸筒、哨口、塑料弹头、两道胶带、一圈皱纹纸裙
     const wrap = painted(128, 256, (g) => {
       g.fillStyle = '#c9202a'; g.fillRect(0, 0, 128, 256);
@@ -83,9 +84,7 @@ export class Rocket extends Firework {
     this.body.traverse((o) => { o.castShadow = true; });
     this.group.add(mound, this.body);
     this.tilt = tilt;
-    this.addFuse(0.0225, 0.54, 0, 0.09);
-    this.fuseDown();
-    this.body.add(this.group.children.at(-1)!); // 引线跟着箭身一起倾斜
+    this.body.add(...this.addFuse(X, 0.535, 0, 0.09, Math.PI - 0.5)); // 从喷口垂下来，避开竹签，跟着箭身一起倾斜
   }
   /** 朝院外倾斜的角度，滚轮调节 */
   set tilt(a: number) { this.body.rotation.x = -a; }
@@ -149,12 +148,11 @@ const FLASH_STAR: SparkStyle = { life: 0.75, drag: 2.6, size: 0.06, trail: 0.08,
 export class Firecrackers extends Firework {
   override radius = 0.2;
   protected override fuseTime = 1.9;
-  private static ROWS = 64;
   private static PER = 4;
   /** 第一排和最后一排到挂钩的距离 */
   private static TOP = 0.36;
-  private static LEN = 1.98;
-  private rope = new Rope(17, 0.125);
+  private static GAP = 1.62 / 63;
+  private rope: Rope;
   private mesh: THREE.InstancedMesh;
   private links: THREE.InstancedMesh;
   private head = new THREE.Group();
@@ -165,9 +163,11 @@ export class Firecrackers extends Firework {
   private next = 0;
   private done = 0;
 
-  constructor(w: World) {
+  /** rows 是排数，画菜单图标时只编短短一截 */
+  constructor(w: World, ROWS = 64) {
     super(w);
-    const { ROWS, PER, TOP, LEN } = Firecrackers, n = ROWS * PER;
+    const { PER, TOP, GAP } = Firecrackers, LEN = TOP + (ROWS - 1) * GAP, n = ROWS * PER;
+    this.rope = new Rope(Math.ceil(LEN / 0.125 - 0.01) + 1, 0.125);
     this.mesh = new THREE.InstancedMesh(crackerGeometry(), crackerMaterial(), n);
     this.mesh.frustumCulled = false;
     const c = new THREE.Color();
@@ -187,7 +187,7 @@ export class Firecrackers extends Firework {
     for (const y of [-0.1, -0.3]) this.head.add(new THREE.Mesh(new THREE.TorusGeometry(0.066, 0.006, 8, 36).rotateX(Math.PI / 2).translate(0, y, 0), plain(0xd9a63a, 0.35, 0.8)));
     for (const x of [-1, 1]) { const t = tassel(); t.position.set(x * 0.074, -0.1, 0); this.head.add(t); }
     this.group.add(this.mesh, this.links, this.head);
-    this.addFuse(0, -2.17, 0, 0.17);
+    this.addFuse(0, -this.rope.length + 0.006, 0, 0.17, Math.PI - 0.2);
     this.rope.update(0.05);
     this.pose();
   }
