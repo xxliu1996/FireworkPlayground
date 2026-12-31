@@ -1,7 +1,7 @@
 // 用真实 Chrome 燃放并截图。各场景互相独立，可并行：
 //   node tests/smoke.mjs                 全部场景，同时跑 2 个（再多会互相抢显卡，反而更慢）
 //   node tests/smoke.mjs menu sky        只跑指定场景
-//   node tests/smoke.mjs --perf          单独测帧率（不要和别的一起跑）
+//   node tests/smoke.mjs --perf [clouds] 单独测帧率（不要和别的一起跑）
 //   URL=... OUT=... 可改网址和截图目录
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -23,6 +23,8 @@ async function open(name, query = '', opts = {}) {
     page, errors,
     shot: (n) => page.screenshot({ path: `${out}/${name}-${n}.png` }),
     go: (s) => page.evaluate((x) => window.__fp.advance(x), s),
+    hold: () => page.evaluate(() => { window.__fp.probe.hold = true; }),
+    pick: (id) => page.evaluate((x) => window.__fp.pick(x), id),
     info: () => page.evaluate(() => window.__fp.info()),
     ok: (c, m) => { if (!c) errors.push('断言失败：' + m); },
   };
@@ -55,7 +57,8 @@ const scenes = {
     await t.go(8); t.ok((await t.info()).items.every((x) => x === 'spent'), '礼花应放完');
   },
   async critters(t) {
-    for (const [key, x] of [['7', 420], ['8', 640], ['9', 830], ['0', 1010]]) { await t.page.keyboard.press(key); await t.page.mouse.click(x, 575); }
+    await t.hold();
+    for (const [id, x] of [['bees', 420], ['spinners', 640], ['hen', 830], ['dog', 1010]]) { await t.pick(id); await t.page.mouse.click(x, 575); }
     t.ok((await t.info()).items.length === 4, '四样都应放下');
     for (let i = 0; i < 4; i++) { await t.go(2.1); await t.shot(String(i)); }
     await t.go(10); await t.shot('end'); t.ok((await t.info()).items.every((x) => x === 'spent'), '都应放完');
@@ -79,7 +82,36 @@ const scenes = {
     await t.page.mouse.move(300, 200); await t.page.waitForTimeout(400); t.ok(!(await seen()), '移开后应关闭');
     t.ok((await t.info()).items.length === 0, '看模型时不应放下烟花');
   },
+  async football(t) {
+    await t.hold();
+    await t.pick('football'); await t.page.mouse.click(720, 560); await t.page.mouse.click(980, 560); await t.go(1.7);
+    for (const [n, d] of [['smoke', 1.2], ['spin', 3], ['tint', 2.6], ['ring', 4], ['tree', 5], ['boom', 4.35]]) { await t.go(d); await t.shot(n); }
+    await t.go(7); t.ok((await t.info()).items.join() === 'spent,spent', '足球应放完');
+  },
+  async clouds(t) {
+    await t.hold();
+    await t.pick('clouds'); await t.page.mouse.click(720, 560); await t.go(3.9);
+    for (let i = 0; i < 6; i++) { await t.go(i ? 1.7 : 0.4); await t.shot(String(i)); }
+    await t.go(10); t.ok((await t.info()).items[0] === 'spent', '祥云应放完');
+  },
+  async library(t) {
+    await t.page.evaluate(() => { const q = document.getElementById('quality'); q.value = 'low'; q.dispatchEvent(new Event('change')); });
+    const bar = () => t.page.$$eval('#bar button', (b) => b.map((x) => x.dataset.id));
+    const checked = () => t.page.$eval('#bar [aria-checked=true]', (b) => b.dataset.id);
+    const before = await bar(); t.ok(before.length === 8, '下方应有 8 格');
+    await t.page.keyboard.press('b'); await t.page.waitForTimeout(900); await t.shot('open');
+    await t.page.click('.tile[data-id=hen] .use');
+    let now = await bar(); t.ok(now.length === 8 && now.includes('hen') && await checked() === 'hen', '点图标应放进下方并选中：' + now);
+    t.ok(now.filter((x, i) => x !== before[i]).length === 1, '只应换掉一格：' + now);
+    await t.page.click('.tile[data-id=rocket] .pin'); now = await bar(); t.ok(now.length === 7 && !now.includes('rocket'), '✓ 应能移走：' + now);
+    await t.page.click('.tile[data-id=dog] .pin'); now = await bar(); t.ok(now.length === 8 && now[7] === 'dog', '+ 应放到空格：' + now);
+    await t.page.click('#library-tabs button:has-text("趣味")'); t.ok(await t.page.locator('.tile:visible').count() === 2, '分类应生效'); await t.page.waitForTimeout(300); await t.shot('kind');
+    await t.page.mouse.click(720, 90); t.ok(await t.page.isHidden('#library'), '点外面应收起');
+    await t.page.reload(); await t.page.click('#start:enabled'); await t.page.waitForSelector('#intro', { state: 'hidden' });
+    t.ok((await bar()).join() === now.join(), '刷新后应记住：' + await bar());
+  },
   async chain(t) {
+    await t.hold(); // 机器忙时实时时间会让礼花在检查前就放完
     await t.page.click('#open-settings'); await t.page.uncheck('#auto-ignite'); await t.page.keyboard.press('Escape');
     for (const x of [560, 640, 720, 800, 880]) await t.page.mouse.click(x, 560);
     let s = (await t.info()).items;
@@ -105,6 +137,7 @@ if (process.argv.includes('--perf')) {
   await t.page.keyboard.press('4'); await t.page.mouse.click(480, 580);
   await t.page.keyboard.press('5'); await t.page.mouse.click(1130, 330);
   await t.go(6);
+  if (process.argv.includes('clouds')) { await t.pick('clouds'); await t.page.mouse.click(720, 560); await t.hold(); await t.go(9); } // 祥云最满的时候
   for (const q of ['high', 'mid', 'low']) {
     await t.page.evaluate((v) => { const s = document.getElementById('quality'); s.value = v; s.dispatchEvent(new Event('change')); }, q);
     const r = await t.page.evaluate(() => {

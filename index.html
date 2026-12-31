@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>烟花游乐场 FireworkPlayground</title>
-  <meta name="description" content="打开网页就能放的 3D 烟花：仙女棒、摔炮、窜天猴、喷泉、大地红、组合礼花、小蜜蜂、母鸡下蛋、小狗拉屎。">
+  <meta name="description" content="打开网页就能放的 3D 烟花：仙女棒、摔炮、窜天猴、喷泉、大地红、组合礼花、七彩祥云、动感足球、小蜜蜂、母鸡下蛋、小狗拉屎。">
   <meta property="og:title" content="烟花游乐场 FireworkPlayground">
   <meta property="og:description" content="在北方过年小院里，亲手放一挂鞭炮。">
   <meta name="theme-color" content="#070b18">
@@ -28,6 +28,11 @@
       <label><input id="auto-ignite" type="checkbox"> 放下就点火</label>
       <label><input id="reduce-flash" type="checkbox"> 减少闪光</label>
     </section>
+    <section id="library" aria-label="烟花库" hidden>
+      <header><h2>烟花库</h2><div id="library-tabs"></div><span id="library-count"></span></header>
+      <div id="library-grid"></div>
+      <p>点图标直接拿来放；右上角的 + / ✓ 决定要不要留在下方菜单</p>
+    </section>
     <section id="card" aria-hidden="true" hidden>
       <canvas id="stage"></canvas>
       <div class="info">
@@ -40,7 +45,14 @@
       <p id="hint" role="status" aria-live="polite"></p>
       <div class="row">
         <button id="sweep" class="chip" title="快捷键 C">扫地</button>
-        <div id="bar" role="radiogroup" aria-label="选择烟花"></div>
+        <div id="dock">
+          <div id="bar" role="radiogroup" aria-label="选择烟花"></div>
+          <button id="open-library" aria-expanded="false" aria-controls="library" title="快捷键 B">
+            <kbd>B</kbd>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.500" y="3.500" width="7" height="7" rx="2"/><rect x="13.500" y="3.500" width="7" height="7" rx="2"/><rect x="3.500" y="13.500" width="7" height="7" rx="2"/><path d="M17 14v6M14 17h6"/></svg>
+            <span>烟花库</span>
+          </button>
+        </div>
         <button id="ignite-all" class="chip hot" title="快捷键 F">全部点燃</button>
       </div>
     </div>

@@ -54,6 +54,7 @@ scene.fog = new THREE.FogExp2(0x0d1426, 0.0085);
 const lights = new LightPool(), smoke = new SmokeSystem(lights), sparks = new SparkSystem(), debris = new Debris(), audio = new AudioEngine();
 scene.add(yard.root, lights.group, smoke.mesh, sparks.mesh, debris.group);
 const world = new World(sparks, smoke, debris, lights, audio);
+scene.add(world.plumes.mesh);
 
 const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 0.9, luminanceSmoothing: 0.25, intensity: 1.15, radius: 0.72 });
 const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 2 });
@@ -242,7 +243,7 @@ function click() {
   }
   const p = groundPoint();
   if (!p || p.distanceTo(camera.position) > 40) { hud.hint('点院子里的地面。按住拖动可以转视角'); return; }
-  if (!canPlace(p, e.id === 'cake' ? 0.42 : 0.24)) { hud.hint('这里放不下，换个空一点的地方'); return; }
+  if (!canPlace(p, e.r ?? 0.24)) { hud.hint('这里放不下，换个空一点的地方'); return; }
   add(e, p.x, groundHeight(p.x, p.z) - 0.005, p.z);
 }
 function toss(power: number) {
@@ -272,7 +273,7 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
   if (!playing || down) return;
   canvas.setPointerCapture(e.pointerId);
-  hud.toggleSettings(false);
+  hud.toggleSettings(false); hud.toggleLibrary(false);
   setMouse(e);
   down = { x: e.clientX, y: e.clientY, moved: false, button: e.button };
   if (e.button !== 0) return;
@@ -312,10 +313,11 @@ addEventListener('keydown', (e) => {
   if (!playing || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
   held.add(e.code);
   if (e.repeat) return;
-  if (/^Digit\d$/.test(e.code)) hud.select((Number(e.code.slice(5)) + 9) % 10);
+  if (/^Digit[1-8]$/.test(e.code)) hud.slot(Number(e.code.slice(5)) - 1);
+  if (e.code === 'KeyB') hud.toggleLibrary();
   if (e.code === 'KeyF') igniteAll();
   if (e.code === 'KeyC') sweep();
-  if (e.code === 'Escape') { hud.toggleSettings(false); hud.closeCard(0); }
+  if (e.code === 'Escape') { hud.toggleSettings(false); hud.toggleLibrary(false); hud.closeCard(0); }
 });
 addEventListener('keyup', (e) => held.delete(e.code));
 addEventListener('blur', () => held.clear());
@@ -327,7 +329,7 @@ function updateGuides() {
   const p = busy || !['place', 'insert', 'throw'].includes(e.mode) ? null : groundPoint();
   ring.visible = !!p && p.z > YARD.back && p.distanceTo(camera.position) < 30;
   if (p && ring.visible) {
-    const r = e.id === 'cake' ? 0.42 : e.mode === 'throw' ? 0.12 : 0.24;
+    const r = e.r ?? (e.mode === 'throw' ? 0.12 : 0.24);
     const ok = e.mode === 'throw' || canPlace(p, r) || !!pickIdle();
     ring.position.set(p.x, groundHeight(p.x, p.z) + 0.05, p.z);
     ring.scale.setScalar(r * (charge > 0 ? 1 + Math.min(1, charge) * 2 : 1));
@@ -383,10 +385,13 @@ function step(dt: number) {
 function frame(dt: number) {
   sparks.update(world.time, camera, renderer.domElement.height);
   smoke.update(world.time);
+  world.plumes.update(world.time);
   composer.render(dt);
   if (wantPhoto) takePhoto();
 }
 
+/** 自动化测试可以停住实时推进，只用 advance 走时间 */
+const probe = { hold: false };
 let last = performance.now();
 function loop(now: number) {
   requestAnimationFrame(loop);
@@ -394,7 +399,7 @@ function loop(now: number) {
   last = now;
   if (document.hidden) return;
   if (real < 0.25) autoQuality(real);
-  step(Math.min(real, 0.05));
+  if (!probe.hold) step(Math.min(real, 0.05));
   frame(real);
   $('hud').classList.toggle('quiet', world.skyUntil > world.time || !!sparkler);
 }
@@ -417,8 +422,8 @@ start.onclick = () => {
   $('intro').classList.add('gone');
   setTimeout(() => { $('intro').hidden = true; }, 700);
   $('hud').hidden = false;
-  hud.select(3);
+  hud.pick(hud.current.id);
 };
 
 // 仅供自动化测试读取状态
-if (params.has('debug')) Object.assign(window, { __fp: { frame, items, world, sparks, camera, look, renderer, advance(sec: number) { for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); }, info: () => ({ level, avg, items: items.map((i) => i.state) }) } });
+if (params.has('debug')) Object.assign(window, { __fp: { probe, pick: (id: string) => hud.pick(id), frame, items, world, sparks, camera, look, renderer, advance(sec: number) { for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); }, info: () => ({ level, avg, items: items.map((i) => i.state) }) } });

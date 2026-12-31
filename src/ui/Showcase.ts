@@ -18,6 +18,8 @@ const POSES: Record<string, Pose> = {
   fountain: { pitch: 0.28, zoom: 1.2 },
   crackers: { zoom: 3.9, look: 0.87, yaw: 0.25, tour: true, float: true },
   cake: { yaw: 0.6, pitch: 0.5, zoom: 1.32 },
+  clouds: { yaw: 0.45, pitch: 0.4, zoom: 1.3 },
+  football: { yaw: 0.3, pitch: 0.2, zoom: 1.6, look: 0.42 },
   bees: { yaw: 0.6, pitch: 0.8, zoom: 1.3, float: true, tip: 0.7, near: 1.2 },
   spinners: { yaw: 0.3, pitch: 0.75, zoom: 1.55, tip: 0.5, near: 1.05 },
   hen: { yaw: -0.25, pitch: 0.08, zoom: 1.2 },
@@ -141,8 +143,8 @@ export class Showcase {
 
   /** 给菜单按钮拍一张图标 */
   icon(e: Entry, out: HTMLCanvasElement) {
-    if (this.current) return false; // 正在展示，等会儿再拍
     const x = this.exhibit(e), { yaw = 0, pitch = 0.15, roll = 0, zoom = 1, look = 0.5 } = x.pose;
+    const table = this.table.visible, turn = x.pivot.rotation.clone();
     this.table.visible = false;
     x.pivot.rotation.set(0, yaw, roll, 'ZYX');
     // 倾斜后，对准的那一点要转回画面中央
@@ -152,7 +154,7 @@ export class Showcase {
     x.pivot.position.set(0, 0, 0);
     out.width = out.height = ICON;
     out.getContext('2d')!.drawImage(this.canvas, 0, 0);
-    return true;
+    this.table.visible = table; x.pivot.rotation.copy(turn); // 正在展示也不受影响，下一帧会重画
   }
 
   show(e: Entry) {

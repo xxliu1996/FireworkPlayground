@@ -1,3 +1,4 @@
+import { PlumeSystem } from '../render/PlumeSystem';
 import type { SparkSystem } from '../render/SparkSystem';
 import type { SmokeSystem } from '../render/SmokeSystem';
 import type { Debris } from '../render/Debris';
@@ -14,6 +15,7 @@ export class World {
   skyPitch = 0.4;
   /** 镜头震动强度，由主循环读取并衰减 */
   tremor = 0;
+  readonly plumes = new PlumeSystem();
   readonly eye = { x: 0, y: 1.65, z: 6.2 };
   onHeat: (p: P3, radius: number) => void = () => {};
   private queue: { at: number; fn: () => void }[] = [];
@@ -32,7 +34,7 @@ export class World {
   update(dt: number) {
     this.time += dt;
     this.tremor *= Math.exp(-9 * dt);
-    this.sparks.time = this.smoke.time = this.time;
+    this.sparks.time = this.smoke.time = this.plumes.time = this.time;
     const due = this.queue.filter((q) => q.at <= this.time);
     if (due.length) {
       this.queue = this.queue.filter((q) => q.at > this.time);
