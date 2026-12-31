@@ -12,6 +12,9 @@ export class World {
   /** 天上还有东西时大于当前时间，镜头据此抬头 */
   skyUntil = 0;
   skyPitch = 0.4;
+  /** 镜头震动强度，由主循环读取并衰减 */
+  tremor = 0;
+  readonly eye = { x: 0, y: 1.65, z: 6.2 };
   onHeat: (p: P3, radius: number) => void = () => {};
   private queue: { at: number; fn: () => void }[] = [];
 
@@ -23,10 +26,12 @@ export class World {
   after(sec: number, fn: () => void) { this.queue.push({ at: this.time + sec, fn }); }
   /** 点燃附近的引线 */
   heat(p: P3, radius: number) { this.onHeat(p, radius); }
+  shake(p: P3, power: number) { this.tremor = Math.min(1, this.tremor + power / (1 + (Math.hypot(p.x - this.eye.x, p.y - this.eye.y, p.z - this.eye.z) / 6) ** 2)); }
   lookUp(sec: number, pitch = 0.42) { this.skyPitch = pitch; this.skyUntil = Math.max(this.skyUntil, this.time + sec); }
 
   update(dt: number) {
     this.time += dt;
+    this.tremor *= Math.exp(-9 * dt);
     this.sparks.time = this.smoke.time = this.time;
     const due = this.queue.filter((q) => q.at <= this.time);
     if (due.length) {

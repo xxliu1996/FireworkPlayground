@@ -45,7 +45,7 @@ export function synth(name: SoundName, rate: number): Float32Array {
       Math.tanh((lp(noise(), 1200 + 9000 * Math.exp(-t * 40)) * Math.exp(-t * 26) * 3 + Math.sin(TAU * 150 * t) * Math.exp(-t * 30) + lp2(noise(), 900) * Math.exp(-t * 9) * 0.5) * 2)), 0.95);
     case 'pop': {
       const f = 1800 + Math.random() * 3500;
-      return normalize(make(rate, 0.16, (t) => Math.tanh((lp(noise(), f + 6000 * Math.exp(-t * 90)) * Math.exp(-t * 55) * 3 + Math.sin(TAU * 210 * t) * Math.exp(-t * 60)) * 1.8)), 0.9);
+      return normalize(make(rate, 0.16, (t) => Math.tanh((noise() * Math.exp(-t * 420) * 2.4 + lp(noise(), f + 6000 * Math.exp(-t * 90)) * Math.exp(-t * 48) * 3 + Math.sin(TAU * (90 * t + 1.4 * (1 - Math.exp(-t * 60)))) * Math.exp(-t * 34) * 1.3) * 2)), 0.95);
     }
     case 'thump': return normalize(make(rate, 0.5, (t) => {
       ph += (TAU * (48 + 130 * Math.exp(-t * 24))) / rate;

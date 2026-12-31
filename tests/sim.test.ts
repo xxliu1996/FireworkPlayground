@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GRAVITY, WIND, landingTime, positionAt } from '../src/sim/ballistics';
+import { Rope } from '../src/sim/Rope';
 import { seed } from '../src/core/random';
 import { synth, type SoundName } from '../src/audio/synth';
 import { SILENT } from '../src/audio/AudioEngine';
@@ -78,4 +79,13 @@ it('合成音效有声、不削波、无 NaN', () => {
     expect(peak, n).toBeGreaterThan(0.3);
     expect(peak, n).toBeLessThanOrEqual(1);
   }
+});
+
+it('鞭炮绳受力后长度基本不变，并能重新垂下', () => {
+  const r = new Rope(17, 0.125), len = () => { let l = 0; for (let i = 1; i < 17; i++) l += Math.hypot(...[0, 1, 2].map((k) => r.p[i * 3 + k]! - r.p[i * 3 - 3 + k]!)); return l; };
+  let swing = 0;
+  for (let i = 0; i < 240; i++) { r.kick(1.5, Math.sin(i) * 3, 1, Math.cos(i) * 3); r.update(1 / 60); swing = Math.max(swing, Math.hypot(r.p[48]!, r.p[50]!)); expect(len()).toBeLessThan(2.2); }
+  expect(swing).toBeGreaterThan(0.05);
+  for (let i = 0; i < 60 * 20; i++) r.update(1 / 60);
+  expect(r.p[49]!).toBeCloseTo(-2, 1);
 });

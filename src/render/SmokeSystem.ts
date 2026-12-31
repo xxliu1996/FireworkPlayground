@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { rand } from '../core/random';
 import { LIGHTS, type LightPool } from './LightPool';
 
-const N = 420, STRIDE = 12;
+const N = 900, STRIDE = 12;
 
 /** 烟：大面片 + 噪声，被附近的闪光染色 */
 export class SmokeSystem {
@@ -47,9 +47,9 @@ export class SmokeSystem {
           vec3 l = vec3(0.045, 0.05, 0.075);
           for (int i = 0; i < ${LIGHTS}; i++) {
             vec3 d = uLightPos[i] - p;
-            l += uLightCol[i] / (4.0 + dot(d, d)) * 0.16;
+            l += uLightCol[i] / (4.0 + dot(d, d)) * 0.1;
           }
-          vC = min(l, vec3(0.9));
+          vC = min(l, vec3(0.55));
         }`,
       fragmentShader: /* glsl */ `
         varying vec2 vUv; varying float vA; varying vec3 vC; varying float vS;

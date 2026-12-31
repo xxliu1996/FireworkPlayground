@@ -35,13 +35,14 @@ export class LightPool {
   });
 
   /** 一次性闪光。big 表示会照亮整个画面，受频率限制 */
-  flash(now: number, p: { x: number; y: number; z: number }, c: readonly [number, number, number], power: number, decay = 5, big = false) {
+  flash(now: number, p: { x: number; y: number; z: number }, c: readonly [number, number, number], power: number, decay = 5, big = false, shadow = true) {
     if (big && !this.limiter.allow(now)) power *= 0.12;
     if (this.reduceFlash) power *= 0.35;
     let best = this.slots[0]!;
     const near = this.slots.find((s) => s.level > 0.01 && Math.hypot(s.light.position.x - p.x, s.light.position.y - Math.max(p.y, 0.25), s.light.position.z - p.z) < 0.7);
     if (near) best = near;
-    else for (const s of this.slots) if (s.peak * s.level < best.peak * best.level) best = s;
+    // 快速移动的光不占用带阴影的灯，免得每帧重画阴影
+    else for (const s of shadow ? this.slots : [best = this.slots[2]!, this.slots[3]!]) if (s.peak * s.level < best.peak * best.level) best = s;
     // 比现有光源更弱就不抢占，避免高频切换
     if (best.peak * best.level > power) return;
     const m = Math.max(c[0], c[1], c[2], 0.001);

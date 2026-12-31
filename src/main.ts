@@ -56,7 +56,7 @@ scene.add(yard.root, lights.group, smoke.mesh, sparks.mesh, debris.group);
 const world = new World(sparks, smoke, debris, lights, audio);
 
 const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 0.9, luminanceSmoothing: 0.25, intensity: 1.15, radius: 0.72 });
-const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 4 });
+const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 2 });
 composer.addPass(new RenderPass(scene, camera));
 const ao = new N8AOPostPass(scene, camera, 1, 1);
 Object.assign(ao.configuration, { aoRadius: 0.9, distanceFalloff: 1, intensity: 2.6, halfRes: true, gammaCorrection: false, transparencyAware: false });
@@ -64,7 +64,7 @@ composer.addPass(ao);
 composer.addPass(new EffectPass(camera, bloom, new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), new VignetteEffect({ offset: 0.25, darkness: 0.55 })));
 
 // ───────── 画质
-const DPR = { high: 1.6, mid: 1.25, low: 0.8 };
+const DPR = { high: 1.5, mid: 1.25, low: 0.8 };
 let level: keyof typeof DPR = 'high', slow = 0, avg = 1 / 60;
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -73,7 +73,7 @@ function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, DPR[level]));
   composer.setSize(w, h);
   ao.enabled = level !== 'low';
-  composer.multisampling = level === 'high' ? 4 : 0;
+  composer.multisampling = level === 'high' ? 2 : 0;
 }
 function applySettings(s: Settings, muted = false) {
   audio.setVolume(muted ? 0 : s.volume);
@@ -192,7 +192,8 @@ function updateLook(dt: number) {
   const sky = world.skyUntil > world.time;
   if (look.auto) look.pitch += ((sky ? world.skyPitch : look.home) - look.pitch) * (1 - Math.exp(-(sky ? 2 : 1.6) * dt));
   else if (!sky) { look.auto = true; look.home = look.pitch; }
-  camera.rotation.set(look.pitch, look.yaw, 0);
+  const q = settings.reduceFlash ? 0 : world.tremor * 0.011, a = world.time * 71;
+  camera.rotation.set(look.pitch + Math.sin(a) * q, look.yaw + Math.sin(a * 1.31 + 2) * q, Math.sin(a * 0.83 + 4) * q * 0.6);
   camera.updateMatrixWorld();
   Object.assign(audio.listener, camera.position, { rightX: Math.cos(look.yaw), rightZ: -Math.sin(look.yaw) });
 }

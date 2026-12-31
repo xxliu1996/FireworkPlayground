@@ -31,7 +31,7 @@ const scenes = {
   async ground(t) {
     await t.page.mouse.click(620, 560); await t.go(6); await t.shot('fountain');
     t.ok((await t.info()).items[0] === 'burning', '喷泉应在燃烧');
-    await t.page.keyboard.press('2'); await t.page.mouse.click(860, 600); await t.go(0.45); await t.shot('snapper');
+    await t.page.keyboard.press('2'); await t.page.mouse.click(860, 600); await t.go(0.72); await t.shot('snapper');
     await t.go(16); t.ok((await t.info()).items[0] === 'spent', '喷泉应燃尽');
     await t.page.keyboard.press('KeyC'); t.ok((await t.info()).items.length === 0, '扫地后应清空');
     const [dl] = await Promise.all([t.page.waitForEvent('download'), t.page.click('#photo')]);
@@ -77,6 +77,7 @@ if (process.argv.includes('--perf')) {
   const t = await open('perf', '', { deviceScaleFactor: 2 });
   await t.page.keyboard.press('6'); await t.page.mouse.click(620, 545); await t.page.mouse.click(820, 545);
   await t.page.keyboard.press('4'); await t.page.mouse.click(480, 580);
+  await t.page.keyboard.press('5'); await t.page.mouse.click(1130, 330);
   await t.go(6);
   for (const q of ['high', 'mid', 'low']) {
     await t.page.evaluate((v) => { const s = document.getElementById('quality'); s.value = v; s.dispatchEvent(new Event('change')); }, q);
