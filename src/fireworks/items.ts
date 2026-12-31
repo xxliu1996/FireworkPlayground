@@ -327,13 +327,13 @@ export function launch(w: World, p: P3, kind: BurstKind) {
   const vx = range(-8, 8), vy = range(28.5, 32), vz = range(-27, -22), flight = range(1.4, 1.62);
   const end = positionAt(p, vx, vy, vz, SHELL.drag, SHELL.grav, flight);
   w.sparks.emit(p, vx, vy, vz, SHELL, 0, flight / SHELL.life);
-  w.sparks.embers(p, vx, vy, vz, SHELL, { ...TAIL, life: 0.7, size: 0.05 }, 60, flight);
+  w.sparks.embers(p, vx, vy, vz, SHELL, { ...TAIL, life: 0.55, size: 0.028, flicker: 0.6 }, 240, flight); // 细密的火星连成一缕，不能看出一颗颗点
   for (let i = 0; i < 26; i++) w.sparks.emit(p, range(-1.6, 1.6), range(3, 12), range(-1.6, 1.6), TAIL, 0, range(0.3, 0.8), 0.6);
   w.smoke.puff(p, { size: 0.1, grow: 1.1, life: 3, alpha: 0.32, up: 1.6 });
   w.lights.flash(w.time, { x: p.x, y: p.y + 0.6, z: p.z }, [1, 0.6, 0.25], 16, 9);
   w.sound.play('thump', p, { gain: 1.1, priority: true });
-  w.lookUp(flight + 2.6);
-  w.after(flight, () => burst(w, end, kind, range(1.2, 1.5)));
+  w.lookUp(flight + 3.2);
+  w.after(flight, () => burst(w, end, kind, range(1.4, 1.75)));
 }
 const SHELL: SparkStyle = { life: 1.6, drag: 0.35, size: 0.09, trail: 0.06, grav: 1, flicker: 0.2, from: [5, 3, 1.1], to: [4, 1.8, 0.5] };
 

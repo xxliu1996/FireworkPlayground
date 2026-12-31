@@ -486,4 +486,4 @@ start.onclick = () => {
 };
 
 // 仅供自动化测试读取状态
-if (params.has('debug')) Object.assign(window, { __fp: { probe, hud, visit, stepBack, pick: (id: string) => hud.pick(id), frame, items, world, sparks, camera, look, renderer, advance(sec: number) { for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); }, info: () => ({ level, avg, items: items.map((i) => i.state) }) } });
+if (params.has('debug')) Object.assign(window, { __fp: { probe, burst, hud, visit, stepBack, pick: (id: string) => hud.pick(id), frame, items, world, sparks, camera, look, renderer, advance(sec: number) { for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); }, info: () => ({ level, avg, items: items.map((i) => i.state) }) } });

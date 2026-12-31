@@ -81,16 +81,19 @@ varying float vR;
 varying vec3 vColor;
 void main() {
   float y = clamp(vUv.y, 0.0, vLen);
-  float d = length(vec2(vUv.x, vUv.y - y)) / vR;
-  if (d > 1.0) discard;
   float t = vLen > 1e-4 ? y / vLen : 1.0;
-  float glow = exp(-d * d * 4.5) * mix(0.03, 1.0, t * t);
-  gl_FragColor = vec4(vColor * glow, 1.0);
+  // 尾巴越往后越细，头上有一点白热的芯：是燃烧的星，不是水滴
+  float d = length(vec2(vUv.x, vUv.y - y)) / (vR * mix(0.35, 1.0, t));
+  if (d > 1.0) discard;
+  float edge = exp(-d * d * 4.5);
+  float core = exp(-d * d * 22.0) * smoothstep(0.75, 1.0, t) * 0.4;
+  float peak = max(vColor.r, max(vColor.g, vColor.b));
+  gl_FragColor = vec4(vColor * edge * mix(0.03, 1.0, t * t) + vec3(peak) * core, 1.0);
 }`;
 
 /** 环形缓冲：CPU 只在火花出生时写一次，之后全部由着色器计算。 */
 export class SparkSystem {
-  readonly mesh: THREE.Mesh;
+  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   readonly capacity: number;
   time = 0;
   spawned = 0;
@@ -101,7 +104,7 @@ export class SparkSystem {
   private dirtyFrom = 0;
   private dirtyCount = 0;
 
-  constructor(capacity = 32768) {
+  constructor(capacity = 49152) {
     this.capacity = capacity;
     this.data = new Float32Array(capacity * STRIDE);
     this.buffer = new THREE.InstancedInterleavedBuffer(this.data, STRIDE, 1);
@@ -111,7 +114,7 @@ export class SparkSystem {
     g.setIndex([0, 1, 2, 0, 2, 3]);
     ['aPos', 'aVel', 'aFrom', 'aTo', 'aMisc'].forEach((n, i) =>
       g.setAttribute(n, new THREE.InterleavedBufferAttribute(this.buffer, 4, i * 4)));
-    g.instanceCount = capacity;
+    g.instanceCount = 0; // 用到多少画多少
     this.material = new THREE.ShaderMaterial({
       vertexShader, fragmentShader, side: THREE.DoubleSide,
       uniforms: { uTime: { value: 0 }, uPixel: { value: 0.001 } },
@@ -135,6 +138,7 @@ export class SparkSystem {
     this.head = (this.head + 1) % this.capacity;
     this.dirtyCount = Math.min(this.dirtyCount + 1, this.capacity);
     this.spawned++;
+    this.mesh.geometry.instanceCount = Math.min(this.spawned, this.capacity);
     return life;
   }
 
