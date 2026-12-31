@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>烟花游乐场 FireworkPlayground</title>
+  <meta name="description" content="打开网页就能放的 3D 烟花：仙女棒、摔炮、窜天猴、喷泉、大地红、组合礼花。">
+  <meta property="og:title" content="烟花游乐场 FireworkPlayground">
+  <meta property="og:description" content="在北方过年小院里，亲手放一挂鞭炮。">
+  <meta name="theme-color" content="#070b18">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="/src/ui/style.css">
+</head>
+<body>
+  <canvas id="view" aria-label="3D 过年小院"></canvas>
+
+  <main id="hud" hidden>
+    <div class="top">
+      <button id="mute" class="chip" aria-pressed="false">声音：开</button>
+      <button id="photo" class="chip">拍照</button>
+      <button id="open-settings" class="chip" aria-expanded="false" aria-controls="settings">设置</button>
+    </div>
+    <section id="settings" class="panel" aria-label="设置" hidden>
+      <label>音量 <input id="volume" type="range" min="0" max="1" step="0.05"></label>
+      <label>画质
+        <select id="quality"><option value="auto">自动</option><option value="high">高</option><option value="mid">中</option><option value="low">低</option></select>
+      </label>
+      <label><input id="auto-ignite" type="checkbox"> 放下就点火</label>
+      <label><input id="reduce-flash" type="checkbox"> 减少闪光</label>
+    </section>
+    <div class="bottom">
+      <p id="hint" role="status" aria-live="polite"></p>
+      <div class="row">
+        <button id="sweep" class="chip" title="快捷键 C">扫地</button>
+        <div id="bar" role="radiogroup" aria-label="选择烟花"></div>
+        <button id="ignite-all" class="chip hot" title="快捷键 F">全部点燃</button>
+      </div>
+    </div>
+  </main>
+
+  <section id="intro">
+    <h1>烟花游乐场</h1>
+    <p class="sub">除夕夜，小院里，想放什么放什么</p>
+    <button id="start" disabled>正在扫雪…</button>
+    <p class="note">画面里有闪光和爆炸声。对闪光敏感的话，先勾上下面这项，仍感到不适请立即停止。</p>
+    <label class="note"><input id="intro-flash" type="checkbox"> 减少闪光</label>
+    <p class="note dim">游戏里随便放；现实中请遵守当地规定，小朋友要有大人陪同。目前适配电脑，建议戴耳机。</p>
+  </section>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

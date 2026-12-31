@@ -1,0 +1,88 @@
+/** 纯函数合成所有音效，不依赖浏览器，可在 Node 中测试 */
+export type SoundName = 'boom' | 'crack' | 'pop' | 'thump' | 'whistle' | 'crackle' | 'fizz' | 'hiss' | 'wind' | 'light';
+const TAU = Math.PI * 2;
+const noise = () => Math.random() * 2 - 1;
+
+function make(rate: number, sec: number, fn: (t: number, i: number) => number) {
+  const n = Math.floor(rate * sec), d = new Float32Array(n);
+  for (let i = 0; i < n; i++) d[i] = fn(i / rate, i);
+  // 收尾淡出，避免爆音
+  const tail = Math.min(n, Math.floor(rate * 0.01));
+  for (let i = 0; i < tail; i++) d[n - 1 - i]! *= i / tail;
+  return d;
+}
+function lowpass(rate: number) {
+  let y = 0;
+  return (x: number, hz: number) => (y += (1 - Math.exp((-TAU * hz) / rate)) * (x - y));
+}
+function normalize(d: Float32Array, peak: number) {
+  let m = 0;
+  for (const v of d) m = Math.max(m, Math.abs(v));
+  if (m > 0) for (let i = 0; i < d.length; i++) d[i]! *= peak / m;
+  return d;
+}
+/** 首尾交叉淡化，做成无缝循环 */
+function loopable(d: Float32Array, fade: number) {
+  const n = d.length - fade, out = d.slice(0, n);
+  for (let i = 0; i < fade; i++) out[i] = d[i]! * Math.sqrt(i / fade) + d[n + i]! * Math.sqrt(1 - i / fade);
+  return out;
+}
+
+export function synth(name: SoundName, rate: number): Float32Array {
+  const lp = lowpass(rate), lp2 = lowpass(rate);
+  let ph = 0;
+  switch (name) {
+    case 'boom': {
+      const f0 = 75 + Math.random() * 25;
+      return normalize(make(rate, 2.2, (t) => {
+        ph += (TAU * (32 + f0 * Math.exp(-t * 9))) / rate;
+        const body = Math.sin(ph) * Math.exp(-t * 3.2);
+        const blast = lp(noise(), 260 + 3200 * Math.exp(-t * 16)) * Math.exp(-t * 3.6) * 2.6;
+        return Math.tanh((body + blast) * 1.8) * Math.min(1, t * 900);
+      }), 0.95);
+    }
+    case 'crack': return normalize(make(rate, 0.55, (t) =>
+      Math.tanh((lp(noise(), 1200 + 9000 * Math.exp(-t * 40)) * Math.exp(-t * 26) * 3 + Math.sin(TAU * 150 * t) * Math.exp(-t * 30) + lp2(noise(), 900) * Math.exp(-t * 9) * 0.5) * 2)), 0.95);
+    case 'pop': {
+      const f = 1800 + Math.random() * 3500;
+      return normalize(make(rate, 0.16, (t) => Math.tanh((lp(noise(), f + 6000 * Math.exp(-t * 90)) * Math.exp(-t * 55) * 3 + Math.sin(TAU * 210 * t) * Math.exp(-t * 60)) * 1.8)), 0.9);
+    }
+    case 'thump': return normalize(make(rate, 0.5, (t) => {
+      ph += (TAU * (48 + 130 * Math.exp(-t * 24))) / rate;
+      return Math.sin(ph) * Math.exp(-t * 11) + lp(noise(), 700) * Math.exp(-t * 14) * 0.9;
+    }), 0.9);
+    case 'whistle': return normalize(make(rate, 1.25, (t) => {
+      const k = t / 1.25;
+      ph += (TAU * (2100 + 1500 * k + 60 * Math.sin(TAU * 31 * t))) / rate;
+      return (Math.sin(ph) + 0.35 * Math.sin(ph * 2) + lp(noise(), 5000) * 0.5) * Math.min(1, t * 14) * (1 - k ** 4);
+    }), 0.6);
+    case 'crackle': {
+      const hits = Array.from({ length: 90 }, () => ({ t: Math.random() ** 1.2 * 1.3, a: 0.3 + Math.random() * 0.7 }));
+      const d = make(rate, 1.6, () => 0);
+      for (const h of hits) {
+        const s = Math.floor(h.t * rate), len = Math.floor(rate * 0.012);
+        for (let i = 0; i < len && s + i < d.length; i++) d[s + i]! += noise() * h.a * Math.exp(-i / (rate * 0.0025));
+      }
+      return normalize(d, 0.7);
+    }
+    case 'fizz': {
+      let spit = 0;
+      return normalize(loopable(make(rate, 2.4, () => {
+        if (Math.random() < 90 / rate) spit = 1;
+        spit *= Math.exp(-900 / rate);
+        const n = noise();
+        return (n - lp(n, 2600)) * (0.28 + spit);
+      }), Math.floor(rate * 0.2)), 0.6);
+    }
+    case 'hiss': return normalize(loopable(make(rate, 1.4, (t) => {
+      const n = noise();
+      return (n - lp(n, 4200)) * (0.7 + 0.3 * Math.sin(TAU * 17 * t));
+    }), Math.floor(rate * 0.1)), 0.5);
+    case 'wind': return normalize(loopable(make(rate, 8, (t) =>
+      lp2(lp(noise(), 320 + 160 * Math.sin(TAU * t / 8)), 500)), Math.floor(rate)), 0.5);
+    case 'light': return normalize(make(rate, 0.3, (t) => {
+      const n = noise();
+      return (n - lp(n, 1800)) * Math.exp(-t * 13) * Math.min(1, t * 60);
+    }), 0.5);
+  }
+}

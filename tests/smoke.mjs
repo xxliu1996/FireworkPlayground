@@ -1,0 +1,99 @@
+// 用真实 Chrome 燃放并截图。各场景互相独立，可并行：
+//   node tests/smoke.mjs                 全部场景并行
+//   node tests/smoke.mjs --perf          单独测帧率（不要和别的一起跑）
+//   URL=... OUT=... 可改网址和截图目录
+import { chromium } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+const url = process.env.URL ?? 'http://localhost:4173/';
+const out = process.env.OUT ?? 'node_modules/.smoke';
+mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--mute-audio'] });
+
+async function open(name, query = '', opts = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 810 }, ...opts });
+  const page = await ctx.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errors.push(m.text()); });
+  page.on('response', (r) => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
+  await page.goto(`${url}?debug&calm&seed=11${query}`);
+  await page.click('#start:enabled');
+  await page.waitForSelector('#intro', { state: 'hidden' });
+  return {
+    page, errors,
+    shot: (n) => page.screenshot({ path: `${out}/${name}-${n}.png` }),
+    go: (s) => page.evaluate((x) => window.__fp.advance(x), s),
+    info: () => page.evaluate(() => window.__fp.info()),
+    ok: (c, m) => { if (!c) errors.push('断言失败：' + m); },
+  };
+}
+
+const scenes = {
+  async ground(t) {
+    await t.page.mouse.click(620, 560); await t.go(6); await t.shot('fountain');
+    t.ok((await t.info()).items[0] === 'burning', '喷泉应在燃烧');
+    await t.page.keyboard.press('2'); await t.page.mouse.click(860, 600); await t.go(0.45); await t.shot('snapper');
+    await t.go(16); t.ok((await t.info()).items[0] === 'spent', '喷泉应燃尽');
+    await t.page.keyboard.press('KeyC'); t.ok((await t.info()).items.length === 0, '扫地后应清空');
+    const [dl] = await Promise.all([t.page.waitForEvent('download'), t.page.click('#photo')]);
+    t.ok(dl.suggestedFilename().endsWith('.png'), '应下载照片');
+  },
+  async hand(t) {
+    await t.page.keyboard.press('1');
+    await t.page.mouse.move(700, 250); await t.page.mouse.down();
+    for (let i = 0; i <= 46; i++) { const a = i / 46 * Math.PI * 2; await t.page.mouse.move(700 + 190 * Math.sin(a) ** 3, 360 - 12 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))); }
+    await t.shot('sparkler'); await t.page.mouse.up();
+    await t.page.keyboard.press('5'); await t.page.mouse.click(1130, 330); await t.go(4.5); await t.shot('crackers');
+    await t.go(9); await t.shot('crackers-end');
+    t.ok((await t.info()).items.join() === 'spent', '鞭炮应挂上并炸完');
+  },
+  async sky(t) {
+    await t.page.keyboard.press('3'); await t.page.mouse.click(780, 520); await t.go(2.55); await t.shot('rocket'); await t.go(5);
+    t.ok((await t.info()).items[0] === 'spent', '窜天猴应升空');
+    await t.page.keyboard.press('6'); await t.go(2); await t.page.mouse.click(720, 545); await t.go(1);
+    for (let i = 0; i < 8; i++) { await t.go(2.13); await t.shot(`cake-${i}`); }
+    await t.go(8); t.ok((await t.info()).items.every((x) => x === 'spent'), '礼花应放完');
+  },
+  async chain(t) {
+    await t.page.click('#open-settings'); await t.page.uncheck('#auto-ignite'); await t.page.keyboard.press('Escape');
+    for (const x of [560, 640, 720, 800, 880]) await t.page.mouse.click(x, 560);
+    let s = (await t.info()).items;
+    t.ok(s.length >= 4 && s.every((x) => x === 'idle'), '关闭自动点火后应待放：' + s);
+    await t.page.mouse.click(560, 552); await t.go(12); await t.shot('fountains');
+    s = (await t.info()).items; t.ok(s.every((x) => x !== 'idle'), '应连锁点燃：' + s);
+    await t.go(25); await t.page.keyboard.press('KeyC');
+    await t.page.keyboard.press('6'); await t.page.mouse.click(500, 560); await t.page.mouse.click(900, 560);
+    await t.page.keyboard.press('KeyF'); await t.go(1); s = (await t.info()).items;
+    t.ok(s.length === 2 && s.every((x) => x === 'fuse'), 'F 应全部点燃：' + s);
+  },
+};
+
+let failed = false;
+if (process.argv.includes('--perf')) {
+  // 同步读回像素来量单帧真实耗时，不受刷新率上限影响
+  const blank = await browser.newPage();
+  const hz = await blank.evaluate(() => new Promise((d) => { let n = 0; const t0 = performance.now(); const k = (t) => { n++; t - t0 < 1000 ? requestAnimationFrame(k) : d(n); }; requestAnimationFrame(k); }));
+  await blank.close();
+  console.log(`空白页刷新率约 ${hz}Hz`);
+  const t = await open('perf', '', { deviceScaleFactor: 2 });
+  await t.page.keyboard.press('6'); await t.page.mouse.click(620, 545); await t.page.mouse.click(820, 545);
+  await t.page.keyboard.press('4'); await t.page.mouse.click(480, 580);
+  await t.go(6);
+  for (const q of ['high', 'mid', 'low']) {
+    await t.page.evaluate((v) => { const s = document.getElementById('quality'); s.value = v; s.dispatchEvent(new Event('change')); }, q);
+    const r = await t.page.evaluate(() => {
+      const { advance, frame, renderer } = window.__fp, g = renderer.getContext(), px = new Uint8Array(4), f = [];
+      for (let i = 0; i < 90; i++) { const a = performance.now(); advance(1 / 60); frame(1 / 60); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); f.push(performance.now() - a); }
+      return f.slice(10).sort((a, b) => a - b);
+    });
+    console.log(`${q}: 中位 ${r[40].toFixed(1)}ms, p95 ${r[76].toFixed(1)}ms`);
+  }
+  if (t.errors.length) { failed = true; console.error(t.errors.join('\n')); }
+} else {
+  await Promise.all(Object.entries(scenes).map(async ([name, run]) => {
+    const t = await open(name);
+    try { await run(t); } catch (e) { t.errors.push(String(e)); }
+    if (t.errors.length) { failed = true; console.error(`✗ ${name}\n  ` + [...new Set(t.errors)].join('\n  ')); } else console.log(`✓ ${name}`);
+  }));
+}
+await browser.close();
+process.exit(failed ? 1 : 0);

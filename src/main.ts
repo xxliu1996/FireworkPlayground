@@ -1,0 +1,402 @@
+import * as THREE from 'three';
+import { BloomEffect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect } from 'postprocessing';
+import { AudioEngine } from './audio/AudioEngine';
+import { range, seed } from './core/random';
+import { burst } from './fireworks/bursts';
+import type { Entry } from './fireworks/catalog';
+import type { Firework } from './fireworks/Firework';
+import { Rocket, Snapper, Sparkler, YARD } from './fireworks/items';
+import { World } from './fireworks/world';
+import { BLOCKED, HOOKS, buildCourtyard } from './render/courtyard';
+import { Debris } from './render/Debris';
+import { LightPool } from './render/LightPool';
+import { SmokeSystem } from './render/SmokeSystem';
+import { SparkSystem } from './render/SparkSystem';
+import { $, Hud, loadSettings, type Settings } from './ui/hud';
+
+const params = new URLSearchParams(location.search);
+if (params.has('seed')) seed(Number(params.get('seed')));
+
+const canvas = $<HTMLCanvasElement>('view');
+let renderer: THREE.WebGLRenderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance', antialias: false, stencil: false });
+} catch (e) {
+  $('start').textContent = '浏览器不支持 WebGL2，换新版 Chrome / Edge / Safari 试试';
+  throw e;
+}
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(62, 1, 0.05, 900);
+camera.position.set(0, 1.65, 6.2);
+camera.rotation.order = 'YXZ';
+scene.add(camera);
+
+const yard = buildCourtyard();
+const lights = new LightPool(), smoke = new SmokeSystem(lights), sparks = new SparkSystem(), debris = new Debris(), audio = new AudioEngine();
+scene.add(yard.root, lights.group, smoke.mesh, sparks.mesh, debris.group);
+const world = new World(sparks, smoke, debris, lights, audio);
+
+const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 0.9, luminanceSmoothing: 0.25, intensity: 1.15, radius: 0.72 });
+const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 4 });
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new EffectPass(camera, bloom, new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), new VignetteEffect({ offset: 0.25, darkness: 0.55 })));
+
+// ───────── 画质
+const DPR = { high: 2, mid: 1.25, low: 0.8 };
+let level: keyof typeof DPR = 'high', slow = 0, avg = 1 / 60;
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(devicePixelRatio, DPR[level]));
+  composer.setSize(w, h);
+  composer.multisampling = level === 'high' ? 4 : 0;
+}
+function applySettings(s: Settings, muted = false) {
+  audio.setVolume(muted ? 0 : s.volume);
+  lights.reduceFlash = s.reduceFlash;
+  bloom.intensity = s.reduceFlash ? 0.6 : 1.15;
+  const next = s.quality === 'auto' ? level : s.quality;
+  if (next !== level) { level = next; resize(); }
+}
+/**
+ * 自动模式只降不升，避免来回跳。降档后若帧率没有改善，说明是省电模式或
+ * 显示器把刷新率限在了 30Hz，不是显卡吃力：恢复原画质并停止调整。
+ */
+let trial: { from: keyof typeof DPR; before: number; time: number } | undefined, capped = false;
+function autoQuality(dt: number) {
+  avg += (dt - avg) * 0.05;
+  if (settings.quality !== 'auto' || capped) return;
+  if (trial) {
+    trial.time += dt;
+    if (trial.time < 2) return;
+    if (avg > trial.before * 0.85) { level = trial.from; capped = true; resize(); }
+    trial = undefined; slow = 0;
+    return;
+  }
+  slow = avg > 1 / 42 ? slow + dt : 0;
+  if (slow > 2.5 && level !== 'low') {
+    trial = { from: level, before: avg, time: 0 };
+    level = level === 'high' ? 'mid' : 'low';
+    resize();
+  }
+}
+
+// ───────── 院子里的东西
+const MAX_ITEMS = 24;
+const items: Firework[] = [];
+const snappers: Snapper[] = [];
+const hooked = new Map<number, Firework>();
+let sparkler: Sparkler | undefined;
+let tilt = 0.14, charge = -1, playing = false;
+
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75, depthWrite: false }));
+ring.visible = false;
+const aim = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.9, 5).translate(0, 0.45, 0), new THREE.MeshBasicMaterial({ color: 0xffce55, transparent: true, opacity: 0.6 }));
+aim.visible = false;
+const hookMarks = HOOKS.map((h) => {
+  const m = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.014, 8, 24), new THREE.MeshBasicMaterial({ color: 0x5ff08a }));
+  m.position.copy(h); m.visible = false; scene.add(m);
+  return m;
+});
+scene.add(ring, aim);
+
+const settings = loadSettings();
+const hud = new Hud(settings, {
+  select() { cancelLookUp(); dropSparkler(); charge = -1; },
+  sweep, igniteAll,
+  photo() { wantPhoto = true; },
+  change: applySettings,
+});
+
+world.onHeat = (p, r) => {
+  for (const it of items) if (it.state === 'idle' && it.fuseTip().distanceTo(p as THREE.Vector3) < r + it.radius) it.ignite();
+};
+
+function remove(it: Firework) {
+  it.dispose();
+  items.splice(items.indexOf(it), 1);
+  for (const [k, v] of hooked) if (v === it) hooked.delete(k);
+}
+function sweep() {
+  const n = items.filter((i) => i.state === 'spent').length + debris.count;
+  for (const it of [...items]) if (it.state === 'spent') remove(it);
+  debris.clear();
+  renderer.shadowMap.needsUpdate = true;
+  hud.hint(n ? '院子扫干净了' : '院子本来就很干净');
+}
+function igniteAll() {
+  const idle = items.filter((i) => i.state === 'idle');
+  idle.forEach((it, i) => world.after(i * 0.12, () => it.ignite()));
+  hud.hint(idle.length ? `点燃了 ${idle.length} 个，往后站站` : '还没有待点的烟花，先摆几个（在设置里关掉“放下就点火”）', 5);
+}
+function add(e: Entry, x: number, y: number, z: number) {
+  if (items.length >= MAX_ITEMS) {
+    const old = items.find((i) => i.state === 'spent');
+    if (!old) { hud.hint('院子摆满了，先放掉一些'); return; }
+    remove(old);
+  }
+  const it = e.create!(world);
+  if (it instanceof Rocket) it.tilt = tilt;
+  it.group.position.set(x, y, z);
+  if (e.mode === 'place') it.group.rotation.y = range(-0.3, 0.3);
+  scene.add(it.group);
+  items.push(it);
+  renderer.shadowMap.needsUpdate = true;
+  if (settings.autoIgnite) it.ignite();
+  else hud.hint('再点它一下就点火，或按 F 全部点燃');
+  return it;
+}
+
+// ───────── 视角
+const look = { yaw: 0, pitch: 0.02, home: 0.02, auto: true };
+function cancelLookUp() { world.skyUntil = 0; look.auto = true; }
+function turn(dx: number, dy: number) {
+  look.yaw += dx;
+  look.pitch = Math.max(-1.1, Math.min(1.4, look.pitch + dy));
+  look.home = Math.min(look.pitch, 0.12);
+  look.auto = false;
+}
+const held = new Set<string>();
+function updateLook(dt: number) {
+  const s = 1.5 * dt;
+  if (held.has('KeyA') || held.has('ArrowLeft')) turn(s, 0);
+  if (held.has('KeyD') || held.has('ArrowRight')) turn(-s, 0);
+  if (held.has('KeyW') || held.has('ArrowUp')) turn(0, s);
+  if (held.has('KeyS') || held.has('ArrowDown')) turn(0, -s);
+  const sky = world.skyUntil > world.time;
+  if (look.auto) look.pitch += ((sky ? world.skyPitch : look.home) - look.pitch) * (1 - Math.exp(-(sky ? 2 : 1.6) * dt));
+  else if (!sky) { look.auto = true; look.home = look.pitch; }
+  camera.rotation.set(look.pitch, look.yaw, 0);
+  camera.updateMatrixWorld();
+  Object.assign(audio.listener, camera.position, { rightX: Math.cos(look.yaw), rightZ: -Math.sin(look.yaw) });
+}
+
+// ───────── 鼠标
+const mouse = new THREE.Vector2(0, -0.3), caster = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let down: { x: number; y: number; moved: boolean; button: number } | undefined;
+let over = false;
+const ray = () => { caster.setFromCamera(mouse, camera); return caster.ray; };
+const groundPoint = () => ray().intersectPlane(plane, new THREE.Vector3());
+
+function canPlace(p: THREE.Vector3, r: number) {
+  if (p.x < YARD.left + 0.3 || p.x > YARD.right - 0.3 || p.z < YARD.back + 0.5 || p.z > camera.position.z - 1.6) return false;
+  if (BLOCKED.some(([x, z, b]) => Math.hypot(p.x - x, p.z - z) < b + r)) return false;
+  return items.every((i) => i.group.position.y > 1 || Math.hypot(p.x - i.group.position.x, p.z - i.group.position.z) > i.radius + r);
+}
+function nearestHook(): number {
+  let best = -1, dist = 0.32;
+  const v = new THREE.Vector3();
+  HOOKS.forEach((h, i) => {
+    if (hooked.get(i) && hooked.get(i)!.state !== 'spent') return;
+    // 点竹竿下方也算，按屏幕横向距离挑最近的
+    v.copy(h).setY(1.6).project(camera);
+    if (v.z > 1) return;
+    const d = Math.abs(v.x - mouse.x) * camera.aspect * 0.8 + Math.max(0, Math.abs(v.y - mouse.y) - 0.45) * 0.6;
+    if (d < dist) { dist = d; best = i; }
+  });
+  return best;
+}
+function pickIdle(): Firework | undefined {
+  const r = ray(), c = new THREE.Vector3();
+  return items.find((i) => i.state === 'idle' && r.distanceToPoint(i.group.getWorldPosition(c).add(new THREE.Vector3(0, i.group.position.y > 1 ? -1.1 : 0.25, 0))) < (i.group.position.y > 1 ? 0.6 : 0.32));
+}
+function click() {
+  const it = pickIdle();
+  if (it) { it.ignite(); return; }
+  const e = hud.current;
+  if (e.mode === 'hang') {
+    const h = nearestHook();
+    if (h < 0) { hud.hint('鞭炮要挂在右边的竹竿上，点绿色圆环'); return; }
+    const old = hooked.get(h);
+    if (old) remove(old);
+    const made = add(e, HOOKS[h]!.x, HOOKS[h]!.y, HOOKS[h]!.z);
+    if (made) hooked.set(h, made);
+    return;
+  }
+  const p = groundPoint();
+  if (!p || p.distanceTo(camera.position) > 40) { hud.hint('点院子里的地面。按住拖动可以转视角'); return; }
+  if (!canPlace(p, e.id === 'cake' ? 0.42 : 0.24)) { hud.hint('这里放不下，换个空一点的地方'); return; }
+  add(e, p.x, 0, p.z);
+}
+function toss(power: number) {
+  const r = ray(), from = camera.position.clone().add(new THREE.Vector3(0.22, -0.28, -0.35).applyQuaternion(camera.quaternion));
+  let v: THREE.Vector3;
+  const p = groundPoint();
+  if (power < 0.25 && p && p.z > YARD.back) {
+    // 轻点：正好落在点到的地方
+    const d = p.clone().sub(from), t = 0.35 + Math.hypot(d.x, d.z) * 0.055;
+    v = new THREE.Vector3(d.x / t, d.y / t + 4.905 * t, d.z / t);
+  } else v = r.direction.clone().multiplyScalar(7 + 13 * power).add(new THREE.Vector3(0, 1.8, 0));
+  const s = new Snapper(world, from, v);
+  scene.add(s.mesh);
+  snappers.push(s);
+}
+function moveSparkler() {
+  if (!sparkler) return;
+  const r = ray(), tip = r.origin.clone().addScaledVector(r.direction, 1.15);
+  const hand = new THREE.Vector3(0.22, -0.62, -0.62).applyQuaternion(camera.quaternion).add(camera.position);
+  sparkler.group.position.copy(tip);
+  sparkler.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tip.clone().sub(hand).normalize());
+}
+function dropSparkler() { sparkler?.dispose(); sparkler = undefined; }
+
+const setMouse = (e: PointerEvent) => mouse.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('pointerdown', (e) => {
+  if (!playing || down) return;
+  canvas.setPointerCapture(e.pointerId);
+  hud.toggleSettings(false);
+  setMouse(e);
+  down = { x: e.clientX, y: e.clientY, moved: false, button: e.button };
+  if (e.button !== 0) return;
+  if (hud.current.mode === 'hold') {
+    dropSparkler();
+    sparkler = new Sparkler(world);
+    scene.add(sparkler.group);
+    moveSparkler();
+  } else if (hud.current.mode === 'throw') charge = 0;
+});
+canvas.addEventListener('pointermove', (e) => {
+  over = true;
+  if (!playing) return;
+  setMouse(e);
+  if (!down) return;
+  const looking = down.button !== 0 || !['hold', 'throw'].includes(hud.current.mode);
+  if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
+  if (looking && down.moved) turn(e.movementX * 0.0026, e.movementY * 0.0026);
+});
+function release(e: PointerEvent) {
+  if (!down || e.button !== down.button && e.type === 'pointerup') return;
+  const d = down;
+  down = undefined;
+  if (d.button !== 0) return;
+  dropSparkler();
+  if (charge >= 0) { if (e.type === 'pointerup') toss(Math.min(1, charge)); charge = -1; }
+  else if (!d.moved && e.type === 'pointerup' && hud.current.mode !== 'hold') click();
+}
+canvas.addEventListener('pointerup', release);
+canvas.addEventListener('pointercancel', release);
+canvas.addEventListener('pointerleave', () => { over = false; });
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (hud.current.mode === 'insert') tilt = Math.max(-0.5, Math.min(0.9, tilt + Math.sign(e.deltaY) * -0.04));
+}, { passive: false });
+addEventListener('keydown', (e) => {
+  if (!playing || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+  held.add(e.code);
+  if (e.repeat) return;
+  if (/^Digit[1-6]$/.test(e.code)) hud.select(Number(e.code.slice(5)) - 1);
+  if (e.code === 'KeyF') igniteAll();
+  if (e.code === 'KeyC') sweep();
+  if (e.code === 'Escape') hud.toggleSettings(false);
+});
+addEventListener('keyup', (e) => held.delete(e.code));
+addEventListener('blur', () => held.clear());
+addEventListener('resize', resize);
+document.addEventListener('visibilitychange', () => audio.suspend(document.hidden));
+
+function updateGuides() {
+  const e = hud.current, busy = !playing || !over || !!down?.moved;
+  const p = busy || !['place', 'insert', 'throw'].includes(e.mode) ? null : groundPoint();
+  ring.visible = !!p && p.z > YARD.back && p.distanceTo(camera.position) < 30;
+  if (p && ring.visible) {
+    const r = e.id === 'cake' ? 0.42 : e.mode === 'throw' ? 0.12 : 0.24;
+    const ok = e.mode === 'throw' || canPlace(p, r) || !!pickIdle();
+    ring.position.set(p.x, 0.045, p.z);
+    ring.scale.setScalar(r * (charge > 0 ? 1 + Math.min(1, charge) * 2 : 1));
+    ring.material.color.set(e.mode === 'throw' ? 0xffce55 : ok ? 0x5ff08a : 0xff4b3a);
+  }
+  aim.visible = ring.visible && e.mode === 'insert';
+  if (aim.visible) { aim.position.copy(ring.position); aim.rotation.x = -tilt; }
+  const h = playing && e.mode === 'hang' ? nearestHook() : -2;
+  hookMarks.forEach((m, i) => {
+    m.visible = h !== -2 && (!hooked.get(i) || hooked.get(i)!.state === 'spent');
+    m.scale.setScalar(i === h ? 1.5 : 1);
+  });
+}
+
+// ───────── 拍照
+let wantPhoto = false;
+function takePhoto() {
+  wantPhoto = false;
+  canvas.toBlob((b) => {
+    if (!b) { hud.hint('照片没有保存成功，再试一次'); return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(b);
+    a.download = `烟花-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    hud.hint('照片已保存到下载文件夹');
+  }, 'image/png');
+}
+
+// ───────── 主循环
+let ambient = 0.6;
+function step(dt: number) {
+  world.update(dt);
+  for (const it of items) it.update(dt);
+  for (let i = snappers.length - 1; i >= 0; i--) { snappers[i]!.update(dt); if (snappers[i]!.done) snappers.splice(i, 1); }
+  if (charge >= 0) charge += dt * 0.9;
+  updateLook(dt);
+  if (sparkler) {
+    moveSparkler();
+    sparkler.update(dt);
+    if (sparkler.done) { dropSparkler(); hud.hint('这根烧完了，再按住点一根'); }
+  }
+  // 村里别人家也在放
+  ambient -= dt;
+  if (ambient <= 0 && !params.has('calm')) {
+    ambient = playing ? range(9, 18) : range(1.8, 3);
+    if (playing) burst(world, { x: range(-80, 80), y: range(26, 40), z: range(-150, -110) }, undefined, 1.1, 0.5);
+    else burst(world, { x: range(-24, 24), y: range(17, 30), z: range(-58, -44) }, undefined, 0.95, 0);
+  }
+  yard.update(world.time);
+  updateGuides();
+}
+function frame(dt: number) {
+  sparks.update(world.time, camera, renderer.domElement.height);
+  smoke.update(world.time);
+  composer.render(dt);
+  if (wantPhoto) takePhoto();
+}
+
+let last = performance.now();
+function loop(now: number) {
+  requestAnimationFrame(loop);
+  const real = (now - last) / 1000;
+  last = now;
+  if (document.hidden) return;
+  if (real < 0.25) autoQuality(real);
+  step(Math.min(real, 0.05));
+  frame(real);
+  $('hud').classList.toggle('quiet', world.skyUntil > world.time || !!sparkler);
+}
+
+applySettings(settings);
+if (settings.quality !== 'auto') level = settings.quality;
+resize();
+renderer.shadowMap.needsUpdate = true;
+requestAnimationFrame((t) => { last = t; loop(t); });
+
+const start = $<HTMLButtonElement>('start');
+start.disabled = false;
+start.textContent = '进院子';
+start.onclick = () => {
+  if (playing) return;
+  audio.start();
+  audio.setVolume(settings.volume);
+  playing = true;
+  ambient = 10;
+  $('intro').classList.add('gone');
+  setTimeout(() => { $('intro').hidden = true; }, 700);
+  $('hud').hidden = false;
+  hud.select(3);
+};
+
+// 仅供自动化测试读取状态
+if (params.has('debug')) Object.assign(window, { __fp: { frame, items, world, sparks, camera, look, renderer, advance(sec: number) { for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); }, info: () => ({ level, avg, items: items.map((i) => i.state) }) } });

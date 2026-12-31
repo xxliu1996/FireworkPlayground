@@ -1,0 +1,49 @@
+:root { --ink: #f7ecd9; --gold: #ffce55; --red: #c4231f; --night: rgba(9, 14, 30, .72); --line: rgba(255, 206, 85, .26);
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif; color: var(--ink); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #070b18; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+button, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 18px 20px; user-select: none; -webkit-user-select: none; }
+#hud button, #settings { pointer-events: auto; }
+.top { display: flex; gap: 8px; justify-content: flex-end; }
+.chip { min-height: 38px; padding: 0 16px; border-radius: 19px; border: 1px solid var(--line); background: var(--night); cursor: pointer; font-size: 14px; white-space: nowrap; }
+.chip:hover { border-color: var(--gold); }
+.chip.hot { background: var(--red); border-color: transparent; font-weight: 600; }
+.chip.hot:hover { background: #dc3029; }
+.panel { position: absolute; top: 66px; right: 20px; display: grid; gap: 14px; padding: 18px; width: 230px; border-radius: 14px; background: rgba(9, 14, 30, .92); border: 1px solid var(--line); font-size: 14px; }
+.panel label { display: flex; align-items: center; gap: 10px; }
+.panel input[type=range] { flex: 1; min-width: 0; }
+.panel select { flex: 1; background: #18213c; border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; }
+input { accent-color: var(--red); }
+
+.bottom { display: grid; justify-items: center; gap: 12px; transition: opacity .6s; }
+#hud.quiet .bottom, #hud.quiet .top { opacity: .28; }
+#hud .bottom:hover, #hud .top:hover, #hud .bottom:focus-within { opacity: 1; }
+.top { transition: opacity .6s; }
+#hint { margin: 0; min-height: 1.5em; font-size: 15px; text-shadow: 0 1px 6px #000, 0 0 2px #000; }
+.row { display: flex; align-items: flex-end; gap: 14px; }
+#bar { display: flex; gap: 6px; padding: 7px; border-radius: 18px; background: var(--night); border: 1px solid var(--line); }
+#bar button { position: relative; width: 88px; padding: 8px 4px 9px; border: 0; border-radius: 12px; background: transparent; cursor: pointer; display: grid; justify-items: center; gap: 3px; font-size: 13px; }
+#bar button:hover { background: rgba(255, 255, 255, .07); }
+#bar button[aria-checked=true] { background: var(--red); }
+#bar svg { width: 38px; height: 38px; }
+#bar small { font-size: 11px; opacity: .72; }
+#bar kbd { position: absolute; top: 5px; left: 8px; font: 11px ui-monospace, monospace; opacity: .55; }
+
+#intro { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; gap: 12px; padding: 24px; background: radial-gradient(ellipse at center, rgba(5, 8, 20, .35), rgba(5, 8, 20, .8)); transition: opacity .7s; }
+#intro.gone { opacity: 0; pointer-events: none; }
+h1 { margin: 0; font: 700 clamp(48px, 8vw, 104px)/1.1 "Kaiti SC", "STKaiti", "KaiTi", serif; color: var(--gold); letter-spacing: .08em; text-indent: .08em; text-shadow: 0 0 40px rgba(255, 110, 40, .55); }
+.sub { margin: 0 0 14px; font-size: 18px; }
+#start { min-width: 200px; min-height: 56px; padding: 0 34px; border: 0; border-radius: 28px; background: var(--red); font-size: 20px; font-weight: 600; cursor: pointer; }
+#start:hover:enabled { background: #dc3029; }
+#start:disabled { opacity: .6; cursor: default; }
+.note { margin: 0; font-size: 13px; max-width: 44em; line-height: 1.7; }
+#start + .note { margin-top: 12px; }
+label.note { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.dim { opacity: .65; }
+@media (max-width: 900px) { #bar button { width: 62px; } #bar small, #bar kbd { display: none; } .row { flex-wrap: wrap; justify-content: center; } #bar { order: -1; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
