@@ -312,7 +312,7 @@ addEventListener('keydown', (e) => {
   if (!playing || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
   held.add(e.code);
   if (e.repeat) return;
-  if (/^Digit[1-6]$/.test(e.code)) hud.select(Number(e.code.slice(5)) - 1);
+  if (/^Digit\d$/.test(e.code)) hud.select((Number(e.code.slice(5)) + 9) % 10);
   if (e.code === 'KeyF') igniteAll();
   if (e.code === 'KeyC') sweep();
   if (e.code === 'Escape') hud.toggleSettings(false);

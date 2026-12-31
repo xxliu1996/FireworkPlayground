@@ -53,6 +53,12 @@ const scenes = {
     for (let i = 0; i < 8; i++) { await t.go(2.13); await t.shot(`cake-${i}`); }
     await t.go(8); t.ok((await t.info()).items.every((x) => x === 'spent'), '礼花应放完');
   },
+  async critters(t) {
+    for (const [key, x] of [['7', 420], ['8', 640], ['9', 830], ['0', 1010]]) { await t.page.keyboard.press(key); await t.page.mouse.click(x, 575); }
+    t.ok((await t.info()).items.length === 4, '四样都应放下');
+    for (let i = 0; i < 4; i++) { await t.go(2.1); await t.shot(String(i)); }
+    await t.go(10); await t.shot('end'); t.ok((await t.info()).items.every((x) => x === 'spent'), '都应放完');
+  },
   async chain(t) {
     await t.page.click('#open-settings'); await t.page.uncheck('#auto-ignite'); await t.page.keyboard.press('Escape');
     for (const x of [560, 640, 720, 800, 880]) await t.page.mouse.click(x, 560);

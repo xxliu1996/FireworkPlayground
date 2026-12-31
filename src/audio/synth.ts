@@ -1,5 +1,5 @@
 /** 纯函数合成所有音效，不依赖浏览器，可在 Node 中测试 */
-export type SoundName = 'boom' | 'crack' | 'pop' | 'thump' | 'whistle' | 'crackle' | 'fizz' | 'hiss' | 'wind' | 'light';
+export type SoundName = 'boom' | 'crack' | 'pop' | 'thump' | 'whistle' | 'crackle' | 'fizz' | 'hiss' | 'wind' | 'light' | 'buzz';
 const TAU = Math.PI * 2;
 const noise = () => Math.random() * 2 - 1;
 
@@ -78,6 +78,13 @@ export function synth(name: SoundName, rate: number): Float32Array {
       const n = noise();
       return (n - lp(n, 4200)) * (0.7 + 0.3 * Math.sin(TAU * 17 * t));
     }), Math.floor(rate * 0.1)), 0.5);
+    case 'buzz': return normalize(loopable(make(rate, 2, (t) => {
+      // 喷口每转一圈扫过耳朵两次：嘶声被切成嗡嗡声
+      const f = 92 + 5 * Math.sin(TAU * 1.5 * t), n = noise();
+      ph += (TAU * f) / rate;
+      const chop = 0.35 + 0.65 * Math.max(0, Math.sin(ph)) ** 2;
+      return (n - lp(n, 1500)) * chop + Math.tanh(Math.sin(ph) * 3) * 0.16 + Math.sin(ph * 3) * 0.07;
+    }), Math.floor(rate * 0.2)), 0.55);
     case 'wind': return normalize(loopable(make(rate, 8, (t) =>
       lp2(lp(noise(), 320 + 160 * Math.sin(TAU * t / 8)), 500)), Math.floor(rate)), 0.5);
     case 'light': return normalize(make(rate, 0.3, (t) => {

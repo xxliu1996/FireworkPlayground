@@ -12,7 +12,7 @@ export interface Sound {
 export const SILENT: Sound = { play() {}, loop: () => ({ stop() {}, gain() {} }) };
 
 const SPEED = 343, MAX_VOICES = 32;
-const VARIANTS: Record<SoundName, number> = { boom: 4, crack: 3, pop: 6, thump: 2, whistle: 2, crackle: 3, fizz: 1, hiss: 1, wind: 1, light: 1 };
+const VARIANTS: Record<SoundName, number> = { boom: 4, crack: 3, pop: 6, thump: 2, whistle: 2, crackle: 3, fizz: 1, hiss: 1, wind: 1, light: 1, buzz: 1 };
 
 export class AudioEngine implements Sound {
   private ctx?: AudioContext;
