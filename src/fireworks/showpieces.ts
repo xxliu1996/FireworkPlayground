@@ -208,14 +208,14 @@ export class Clouds extends Firework {
         const q = onSphere(), c = cone * Math.sqrt(rand()) * s * 1.25, v = s * range(0.72, 1.12), own = burn * range(0.75, 1.1), tone = range(0.78, 1.18);
         const vx = d.x * v + q[0] * c, vy = d.y * v + q[1] * c, vz = d.z * v + q[2] * c;
         const at = { x: from.x + q[1] * 0.4, y: from.y + q[2] * 0.4, z: from.z + q[0] * 0.4 };
-        w.plumes.thread(at, vx, vy, vz, own, [dye[0] * tone, dye[1] * tone, dye[2] * tone], range(0.035, 0.06), DRAG, GRAV, range(5.5, 9), delay);
+        w.plumes.thread(at, vx, vy, vz, own, [dye[0] * tone, dye[1] * tone, dye[2] * tone], range(0.035, 0.06), DRAG, GRAV, range(5.5, 9), delay, { hold: 0 });
         w.sparks.emit(at, vx, vy, vz, white ? TWINKLE : HEADS[hue]!, delay, own * (white ? range(1, 1.5) : 1), range(0.7, 1.25));
       }
       // 根部翻滚的奶油色浓烟，往前渐渐染上颜色
       for (let j = 0; j < 18; j++) {
         const u = (j / 18) ** 1.5, at = u * burn * 0.6, p = positionAt(from, d.x * s, d.y * s, d.z * s, DRAG, GRAV, at), q = onSphere(), r = 0.42 + at * cone * 2.2, m = Math.min(1, u * 1.9);
         const c: RGB = [CREAM[0] + (dye[0] - CREAM[0]) * m, CREAM[1] + (dye[1] - CREAM[1]) * m, CREAM[2] + (dye[2] - CREAM[2]) * m];
-        w.plumes.puff({ x: p.x + q[0] * r, y: p.y + q[1] * r, z: p.z + q[2] * r }, light, c, 0.92 - 0.6 * m, 0.2, range(0.42, 0.78) * (1 + m * 0.8), m * 0.9, range(6, 9), delay + at * 0.7);
+        w.plumes.puff({ x: p.x + q[0] * r, y: p.y + q[1] * r, z: p.z + q[2] * r }, light, c, 0.92 - 0.6 * m, 0.2, range(0.42, 0.78) * (1 + m * 0.8), m * 0.9, range(6, 9), delay + at * 0.7, [0, 0, 0], 0);
       }
       w.sparks.emit(from, 0, 0, 0, POP, delay, range(0.7, 1.3), range(0.6, 1.1));
     }

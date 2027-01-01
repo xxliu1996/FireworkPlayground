@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rand } from '../core/random';
 import { GRAVITY, WIND } from '../sim/ballistics';
+import { LIGHTS, type LightPool } from './LightPool';
 
 type P3 = { x: number; y: number; z: number };
 type RGB = readonly [number, number, number];
@@ -32,6 +33,21 @@ const PATH = /* glsl */ `
   vec3 at(float s) {
     float k = aMisc.y; vec3 a = vec3(k * ${WIND.x.toFixed(3)}, ${GRAVITY.toFixed(3)}, k * ${WIND.z.toFixed(3)}) * aMisc.z / k;
     return aPos.xyz + a * s + (aVel.xyz - a) * (1.0 - exp(-k * s)) / k;
+  }`;
+
+/**
+ * 烟自己不发光：刚喷出时被身边的星火照亮，hold 秒左右就暗下去，颜色也随着散开变灰；
+ * 之后只有附近又有闪光时才重新亮一下。hold 为 0 是白天那种浓彩烟，颜色一直留着
+ */
+const LIT = /* glsl */ `
+  uniform vec3 uLampP[${LIGHTS}], uLampC[${LIGHTS}];
+  vec3 lit(vec3 dye, vec3 p, float old, float hold) {
+    if (hold <= 0.0) return dye * (0.42 + 0.8 * exp(-old * 0.6));
+    float e = exp(-old / hold), grey = dot(dye, vec3(0.3, 0.5, 0.2));
+    vec3 c = mix(vec3(grey * 0.75) + vec3(0.03, 0.035, 0.05), dye, 0.42 + 0.58 * e), lamp = vec3(0.0);
+    for (int i = 0; i < ${LIGHTS}; i++) { vec3 d = uLampP[i] - p; lamp += uLampC[i] / (5.0 + dot(d, d)); }
+    lamp *= 0.35;
+    return c * (0.1 + 1.1 * e + 0.6 * lamp / (1.0 + lamp));
   }`;
 
 /** 环形实例缓冲：只上传新写入的一段，只画用到过的数量 */
@@ -81,12 +97,13 @@ export class PlumeSystem {
   private threads: Ring;
   private puffs: Ring;
   private tails: Ring;
-  private uniforms = { uTime: { value: 0 }, uPixel: { value: 0.0015 }, uNoise: { value: noiseTexture() } };
+  private uniforms = { uTime: { value: 0 }, uPixel: { value: 0.0015 }, uNoise: { value: noiseTexture() }, uLampP: { value: [] as THREE.Vector3[] }, uLampC: { value: [] as THREE.Vector3[] } };
   time = 0;
   /** 最后一缕消散的时间，之后整个不画 */
   private until = -1;
 
-  constructor() {
+  constructor(lights: LightPool) {
+    this.uniforms.uLampP.value = lights.positions; this.uniforms.uLampC.value = lights.colors;
     const strip = new THREE.PlaneGeometry(1, 2, ALONG, 1).translate(0.5, 0, 0), g = new THREE.InstancedBufferGeometry();
     g.index = strip.index; g.setAttribute('position', strip.attributes.position!);
     this.threads = new Ring(g, 12000);
@@ -98,6 +115,7 @@ export class PlumeSystem {
         varying vec4 vC; varying float vY, vL, vW, vF;
         ${DRIFT}
         ${PATH}
+        ${LIT}
         // 热气把细烟拧弯：近处的弯得像，各根又略有不同
         vec3 kink(vec3 p, float old) {
           vec3 q = p * 1.15 + aMisc.w * 5.0;
@@ -117,11 +135,10 @@ export class PlumeSystem {
           gl_Position = projectionMatrix * v;
           float f = age / life, u = s / burn;
           float a = 0.62 * (real / wide) * pow(aMisc.x / real, 0.62);
-          a *= smoothstep(0.03, 0.34, u) * smoothstep(0.0, 0.05, old) * (1.0 - smoothstep(0.35, 1.0, f)) * (1.0 - 0.6 * u * u);
+          a *= smoothstep(0.03, 0.34, u) * smoothstep(0.0, 0.05, old) * (1.0 - smoothstep(aMore.w > 0.0 ? 0.08 : 0.35, 1.0, f)) * (1.0 - 0.6 * u * u) * (1.0 - smoothstep(0.78, 1.0, u) * smoothstep(0.0, 0.5, age - burn)); // 星灭后末端收尖
           // 刚烧出来的一段被星火照得发亮，之后只剩染料本身的颜色
           float glow = exp(-old * 5.0) * step(age, burn + 0.6);
-          float lit = 0.42 + 0.8 * exp(-old * 0.6);
-          vC = vec4(aCol.rgb * lit + (aCol.rgb + 0.1) * glow * 0.9, a * (1.0 + 0.5 * aMore.z));
+          vC = vec4(lit(aCol.rgb, p, old, aMore.w) + (aCol.rgb + 0.1) * glow * 0.9, a * (1.0 + 0.5 * aMore.z));
           vF = f; vY = position.y; vL = aMore.z; vW = length(aVel.xyz) * (1.0 - exp(-aMisc.y * s)) / aMisc.y / (aMisc.x * (1.0 + 4.0 * aMore.x)) * 0.08 * (1.0 + 0.7 * pow(aMore.z, 6.0)) + aMisc.w * 7.0;
         }`,
       fragmentShader: /* glsl */ `
@@ -133,9 +150,10 @@ export class PlumeSystem {
           vec2 m = vec2(vW, vY * 0.2);
           vec2 stir = texture2D(uNoise, m * 0.55 + 0.31).rg - 0.5;
           float fibre = texture2D(uNoise, vec2(vW * 0.45 + stir.x * 0.1, vY * 0.3 + stir.y * 0.25)).r, lump = texture2D(uNoise, m * 1.15 + stir * 0.3).g;
-          float n = clamp((mix(fibre, lump, 0.35 + 0.65 * vL) - 0.5) * 1.7 + 0.5, 0.0, 1.0), y = vY + stir.y * mix(1.2, 0.35, vL);
-          float body = 1.0 - y * y + (n - 0.55) * 1.5 - vF * 0.55;
-          float a = vC.a * 1.25 * smoothstep(0.0, mix(1.25, 0.85, vL), body) * smoothstep(1.0, 0.55, abs(vY)) * (0.5 + n);
+          float n = clamp((mix(fibre, lump, 0.35 + 0.65 * vL) - 0.5) * 1.7 + 0.5, 0.0, 1.0), y = vY * (1.0 + 0.5 * vF * stir.x) + stir.y * (mix(1.2, 0.35, vL) + 2.2 * vF);
+          n = mix(n, 0.55, smoothstep(0.05, 0.6, vF) * 0.35); // 疙瘩会慢慢化开，连成一缕，不会断成碎屑
+          float body = 1.0 - y * y + (n - 0.55) * mix(1.5, 0.9, vF) - vF * 0.25;
+          float a = vC.a * 1.25 * smoothstep(0.0, mix(1.25, 0.85, vL) + vF * 1.3, body) * smoothstep(1.0, 0.55, abs(vY)) * (0.5 + n);
           if (a < 0.004) discard;
           // 一侧受光一侧背光，凹处更暗，看得出是一卷有厚度的烟
           float shade = mix(0.65 + 0.65 * n, 0.3 + 1.05 * n + 0.25 * vY, vL);
@@ -152,6 +170,7 @@ export class PlumeSystem {
         uniform float uTime;
         varying vec2 vUv; varying vec3 vCol, vLight; varying float vA, vF, vSeed, vSoft;
         ${DRIFT}
+        ${LIT}
         void main() {
           float age = uTime - aPos.w, life = aVel.w, f = age / life;
           if (age <= 0.0 || f >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -162,8 +181,8 @@ export class PlumeSystem {
           gl_Position = projectionMatrix * v;
           vUv = position.xy; vSeed = aMisc.w * 57.0; vF = f; vSoft = aMisc.z;
           vLight = normalize((viewMatrix * vec4(aVel.xyz, 0.0)).xyz * vec3(1.0, 1.0, 0.3) + vec3(0.0, 0.25, 0.45));
-          vCol = aCol.rgb * (0.62 + 0.9 * exp(-age * 0.6));
-          vA = aCol.a * smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(0.4, 1.0, f));
+          vCol = lit(aCol.rgb, p, age, aMore.w) * 1.25;
+          vA = aCol.a * smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(aMore.w > 0.0 ? 0.12 : 0.4, 1.0, f));
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D uNoise;
@@ -244,14 +263,14 @@ export class PlumeSystem {
     this.mesh.add(a, b, c); this.mesh.visible = false;
   }
 
-  /** 一颗星拖的细烟。grow 变粗快慢，kink 打弯多少，lump 0 顺滑的纤维 … 1 一节一节的疙瘩 */
-  thread(p: P3, vx: number, vy: number, vz: number, burn: number, c: RGB, width: number, drag: number, grav: number, life: number, delay = 0, { grow = 1, kink = 0, lump = 0 } = {}) {
-    this.threads.push([p.x, p.y, p.z, this.time + delay, vx, vy, vz, burn, c[0], c[1], c[2], life, width, drag, grav, rand(), grow, kink, lump, 0]);
+  /** 一颗星拖的细烟。grow 变粗快慢，kink 打弯多少，lump 0 顺滑的纤维 … 1 一节一节的疙瘩，hold 见 LIT */
+  thread(p: P3, vx: number, vy: number, vz: number, burn: number, c: RGB, width: number, drag: number, grav: number, life: number, delay = 0, { grow = 1, kink = 0, lump = 0, hold = 0.8 } = {}) {
+    this.threads.push([p.x, p.y, p.z, this.time + delay, vx, vy, vz, burn, c[0], c[1], c[2], life, width, drag, grav, rand(), grow, kink, lump, hold]);
     this.until = Math.max(this.until, this.time + delay + life);
   }
   /** 一坨浓烟；light 指向照亮它的方向，soft 0 结实 1 蓬松，move 是刚喷出来时的速度 */
-  puff(p: P3, light: RGB, c: RGB, alpha: number, from: number, to: number, soft: number, life: number, delay = 0, move: RGB = [0, 0, 0]) {
-    this.puffs.push([p.x, p.y, p.z, this.time + delay, light[0], light[1], light[2], life, c[0], c[1], c[2], alpha, from, to, soft, rand(), move[0], move[1], move[2], 0]);
+  puff(p: P3, light: RGB, c: RGB, alpha: number, from: number, to: number, soft: number, life: number, delay = 0, move: RGB = [0, 0, 0], hold = 0.9) {
+    this.puffs.push([p.x, p.y, p.z, this.time + delay, light[0], light[1], light[2], life, c[0], c[1], c[2], alpha, from, to, soft, rand(), move[0], move[1], move[2], hold]);
     this.until = Math.max(this.until, this.time + delay + life);
   }
   /** 星后面那条由成千上万粒碎火屑组成的尾巴；keep 火屑亮多久，many 疏密 0–1 */

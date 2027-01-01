@@ -522,10 +522,10 @@ export class GoldenTree extends Firework {
         const st = spark([5.4, 4.6, 3.4], c.fire, { life: burn, drag: DRAG, grav: GRAV, size: 0.06, trail: 0.05, flicker: 0.3 });
         w.sparks.emit(p, e.x * s, e.y * s, e.z * s, st);
         if (k % 2) w.plumes.tail(p, e.x * s, e.y * s, e.z * s, burn, c.fire, 0.3, DRAG, GRAV, 0.9);
-        w.plumes.thread(p, e.x * s, e.y * s, e.z * s, burn, scale(c.dye, range(0.5, 1.05)), range(0.06, 0.12), DRAG, GRAV, range(3.4, 4.8), 0, { grow: 0.6, kink: 0.5, lump: range(0.1, 0.9) });
+        w.plumes.thread(p, e.x * s, e.y * s, e.z * s, burn, scale(c.dye, range(0.5, 1.05)), range(0.06, 0.12), DRAG, GRAV, range(4.4, 6), 0, { grow: 0.6, kink: 0.5, lump: range(0.1, 0.9), hold: 2.4 });
       });
     }
-    for (let k = 0; k < 26; k++) { const t = (k / 26) * burn, e = positionAt(p, d.x * speed, d.y * speed, d.z * speed, DRAG, GRAV, t), q = onSphere(), r = 0.08 + t * 0.26; w.plumes.puff({ x: e.x + q[0] * r, y: e.y + q[1] * r, z: e.z + q[2] * r }, UP, scale(mix(SMOKE, c.dye, Math.min(1, 0.25 + k / 8)), range(0.55, 1)), 0.5, 0.16 + t * 0.1, 0.34 + t * 0.34, 0.4, range(2.6, 4.2), t + 0.1, [d.x * 2, d.y * 2, d.z * 2]); }
+    for (let k = 0; k < 26; k++) { const t = (k / 26) * burn, e = positionAt(p, d.x * speed, d.y * speed, d.z * speed, DRAG, GRAV, t), q = onSphere(), r = 0.08 + t * 0.26; w.plumes.puff({ x: e.x + q[0] * r, y: e.y + q[1] * r, z: e.z + q[2] * r }, UP, scale(mix(SMOKE, c.dye, Math.min(1, 0.25 + k / 8)), range(0.55, 1)), 0.5, 0.16 + t * 0.1, 0.34 + t * 0.34, 0.4, range(3.8, 5.4), t + 0.1, [d.x * 2, d.y * 2, d.z * 2], 2.4); }
     // 从树干两边掉下来的碎火
     for (let k = 0; k < 90; k++) { const t = range(0.1, burn), e = positionAt(p, d.x * speed, d.y * speed, d.z * speed, DRAG, GRAV, t), a = rand() * 6.28, s = range(0.3, 1.8); w.sparks.emit(e, Math.cos(a) * s, range(-1, 0.6), Math.sin(a) * s, DRIP, t + range(0, 0.9), range(0.5, 1.2), grain()); }
     const end = positionAt(p, d.x * speed, d.y * speed, d.z * speed, DRAG, GRAV, burn);
@@ -537,11 +537,11 @@ export class GoldenTree extends Firework {
     for (let k = 0; k < 300; k++) { const q = onSphere(), s = 9 * rand() ** 1.5 * big; w.sparks.emit(e, q[0] * s, q[1] * s + 1, q[2] * s, LEAF, rand() ** 2 * 1.3, range(0.3, 1.2), grain()); }
     for (let k = 0; k < 42; k++) {
       const q = onSphere(), s = range(6.5, 16.5) * big, x = q[0] * s * 1.15, y = q[1] * s * 0.8 + 3.2, z = q[2] * s * 0.6, burn = range(0.9, 1.6), tone = range(0.75, 1.2);
-      w.plumes.thread(e, x, y, z, burn, scale(k % 6 === 0 ? TRUNKS[0]!.twig : c.twig, tone), range(0.04, 0.085), 1.05, 0.42, range(4, 5.6), 0, { grow: 0.55, kink: 1.5, lump: 1 });
+      w.plumes.thread(e, x, y, z, burn, scale(k % 6 === 0 ? TRUNKS[0]!.twig : c.twig, tone), range(0.04, 0.085), 1.05, 0.42, range(4, 5.6), 0, { grow: range(0.6, 1.35), kink: 1.5, lump: range(0.75, 1), hold: 1.5 });
       w.plumes.tail(e, x, y, z, burn, scale(c.twig, 3.4), 0.12, 1.05, 0.42, 0.45, { many: 0.6 });
       w.sparks.emit(e, x, y, z, spark([5, 4.4, 3], scale(c.twig, 4.6), { life: 1, drag: 1.05, grav: 0.42, size: 0.05, trail: 0.04, flicker: 0.3 }), 0, burn, grain());
     }
-    for (let k = 0; k < 13; k++) { const q = onSphere(); w.plumes.puff({ x: e.x + q[0] * 0.8, y: e.y + q[1] * 0.8, z: e.z + q[2] * 0.8 }, [-q[0], -q[1], -q[2]], mix([1, 0.85, 0.55], c.twig, range(0.2, 0.8)), 0.5, 0.4, range(0.8, 1.7), 0.45, range(2.2, 3.8), range(0, 0.3), [q[0] * 3, q[1] * 2.4, q[2] * 3]); }
+    for (let k = 0; k < 13; k++) { const q = onSphere(); w.plumes.puff({ x: e.x + q[0] * 0.8, y: e.y + q[1] * 0.8, z: e.z + q[2] * 0.8 }, [-q[0], -q[1], -q[2]], mix([1, 0.85, 0.55], c.twig, range(0.2, 0.8)), 0.5, 0.4, range(0.8, 1.7), 0.45, range(2.2, 3.8), range(0, 0.3), [q[0] * 3, q[1] * 2.4, q[2] * 3], 1.2); }
     // 树冠中心白炽地烧上一阵，不是一闪就没
     for (let k = 0; k < 9; k++) { const q = onSphere(); w.sparks.emit({ x: e.x + q[0] * 1.1, y: e.y + q[1] * 1.1, z: e.z + q[2] * 1.1 }, q[0], q[1] + 0.8, q[2], spark([4.4, 4, 3.2], scale(c.fire, 0.5), { life: 1.1, drag: 1.5, size: 0.42, grav: 0.1, trail: 0.03, flicker: 0.45 }), range(0, 0.35), range(0.4, 1.2), range(0.4, 1.1)); }
     bloom(w, e, [4.8, 4, 2.4], 46, 9 * big, 0.6);

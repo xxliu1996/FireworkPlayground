@@ -15,7 +15,7 @@ export class World {
   skyPitch = 0.4;
   /** 镜头震动强度，由主循环读取并衰减 */
   tremor = 0;
-  readonly plumes = new PlumeSystem();
+  readonly plumes: PlumeSystem;
   readonly eye = { x: 0, y: 1.65, z: 6.2 };
   onHeat: (p: P3, radius: number) => void = () => {};
   private queue: { at: number; fn: () => void }[] = [];
@@ -23,7 +23,8 @@ export class World {
   constructor(
     readonly sparks: SparkSystem, readonly smoke: SmokeSystem,
     readonly debris: Debris, readonly lights: LightPool, public sound: Sound,
-  ) {}
+  ) {
+    this.plumes = new PlumeSystem(lights);}
 
   after(sec: number, fn: () => void) { this.queue.push({ at: this.time + sec, fn }); }
   /** 点燃附近的引线 */
