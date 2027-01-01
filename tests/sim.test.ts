@@ -10,6 +10,7 @@ import { Debris } from '../src/render/Debris';
 import { FlashLimiter, LightPool } from '../src/render/LightPool';
 import { World } from '../src/fireworks/world';
 import { CATALOG } from '../src/fireworks/catalog';
+import { Windmill } from '../src/fireworks/barrages';
 import { BURSTS, burst } from '../src/fireworks/bursts';
 import * as THREE from 'three';
 
@@ -52,6 +53,14 @@ describe('烟花', () => {
       const peak = Math.max(...log.map((v, i) => v - (log[i - 180] ?? 0))); // 任意 3 秒内生出来的
       expect(peak, e.name).toBeLessThan(w.sparks.capacity / 2);
     }
+  });
+  it('风车两个转盘转向相反', () => {
+    const w = world(), f = new Windmill(w), turn = () => (f as unknown as { wheels: { a: number }[] }).wheels.map((o) => o.a), at = turn();
+    f.ignite();
+    for (let i = 0; i < 60 * 6; i++) { w.update(1 / 60); f.update(1 / 60); }
+    const [a, b] = turn().map((v, i) => v - at[i]!) as [number, number];
+    expect(Math.min(Math.abs(a), Math.abs(b))).toBeGreaterThan(6);
+    expect(a * b).toBeLessThan(0);
   });
   it('单次绽放不会占满火花缓冲', () => {
     for (const k of BURSTS) {

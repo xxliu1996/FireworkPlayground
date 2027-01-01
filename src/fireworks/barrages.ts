@@ -13,6 +13,8 @@ const scale = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
 const mix = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 const SMOKE: RGB = [0.5, 0.44, 0.4], UP: RGB = [0, -1, 0.3];
 const DEG = Math.PI / 180;
+/** 火星大小：多数很细，偶尔有一粒大的。一样大就像画出来的 */
+const grain = () => 0.5 + 1.5 * rand() ** 3.5;
 
 // ───────── 纸箱、炮筒与印刷
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
@@ -78,52 +80,60 @@ const fan = (side: number, back: number) => V(Math.sin(side), Math.cos(side) * M
 
 interface Tint { head: RGB; dye: RGB }
 /** 珠：一个亮点往上窜，身后拉一根彩烟 */
-function pearl(w: World, p: P3, d: THREE.Vector3, speed: number, burn: number, t: Tint, o: { size?: number; width?: number; life?: number; flicker?: number } = {}) {
-  const s = spark(mix([5, 4.8, 4.6], t.head, 0.55), t.head, { life: burn, size: o.size ?? 0.13, drag: 0.55, grav: 0.55, trail: 0.02, flicker: o.flicker ?? 0 });
+function pearl(w: World, p: P3, d: THREE.Vector3, speed: number, burn: number, t: Tint, o: { size?: number; width?: number; life?: number; flicker?: number; grow?: number; kink?: number } = {}) {
+  const s = spark(mix([5, 4.8, 4.6], t.head, 0.4), t.head, { life: burn, size: (o.size ?? 0.085) * grain(), drag: 0.55, grav: 0.55, trail: 0.03, flicker: o.flicker ?? 0.25 });
   w.sparks.emit(p, d.x * speed, d.y * speed, d.z * speed, s);
-  w.sparks.emit(p, d.x * speed, d.y * speed, d.z * speed, { ...s, from: scale(t.head, 0.05), to: scale(t.head, 0.15), size: s.size * 3, trail: 0 });
-  w.plumes.thread(p, d.x * speed, d.y * speed, d.z * speed, burn, t.dye, o.width ?? 0.05, s.drag, s.grav, o.life ?? range(3.2, 4.6));
+  w.sparks.emit(p, d.x * speed, d.y * speed, d.z * speed, { ...s, from: scale(t.head, 0.03), to: scale(t.head, 0.1), size: 0.34, trail: 0, flicker: 0 });
+  w.plumes.thread(p, d.x * speed, d.y * speed, d.z * speed, burn, t.dye, o.width ?? 0.035, s.drag, s.grav, o.life ?? range(3.2, 4.6), 0, { grow: o.grow ?? 0.45, kink: o.kink ?? 1, lump: 0.35 });
+  w.plumes.tail(p, d.x * speed, d.y * speed, d.z * speed, burn, scale(t.head, 0.6), 0.1, s.drag, s.grav, 0.35, { many: 0.35 });
 }
 /** 尾：一路掉火星的粗火尾；crumble 表示末段碎成一块块 */
-function comet(w: World, p: P3, d: THREE.Vector3, speed: number, burn: number, c: RGB, o: { n?: number; crumble?: number; dye?: RGB; width?: number } = {}) {
-  const s = spark(mix([5, 3.6, 2], c, 0.5), c, { life: burn, size: 0.11, drag: 0.6, grav: 0.55, trail: 0.07 }), v = d.clone().multiplyScalar(speed), n = o.n ?? 46;
+function comet(w: World, p: P3, d: THREE.Vector3, speed: number, burn: number, c: RGB, o: { n?: number; crumble?: number; dye?: RGB; width?: number; keep?: number } = {}) {
+  const s = spark(mix([5, 3.6, 2], c, 0.5), c, { life: burn, size: 0.075, drag: 0.6, grav: 0.55, trail: 0.05, flicker: 0.3 }), v = d.clone().multiplyScalar(speed);
   w.sparks.emit(p, v.x, v.y, v.z, s);
-  const bit = spark(c, scale(c, 0.3), { life: 0.85, drag: 1.5, size: 0.085, grav: 0.22, trail: 0.05, flicker: 0.45 });
-  w.sparks.embers(p, v.x, v.y, v.z, s, bit, n, burn);
-  if (o.crumble) for (let i = 0; i < o.crumble; i++) {
-    const t = burn * range(0.55, 1), q = positionAt(p, v.x, v.y, v.z, s.drag, s.grav, t);
-    w.sparks.emit(q, range(-0.8, 0.8), range(-0.4, 1), range(-0.8, 0.8), { ...bit, life: 1.3, size: 0.085 }, t, range(0.5, 1.2));
+  // 尾巴本体是成片的碎火屑，再零星掉几粒大一点的
+  w.plumes.tail(p, v.x, v.y, v.z, burn, c, range(0.2, 0.34), s.drag, s.grav, (o.keep ?? 0.95) * range(0.8, 1.2));
+  const bit = spark(c, scale(c, 0.22), { life: 0.9, drag: 1.5, size: 0.035, grav: 0.3, trail: 0.05, flicker: 0.55 });
+  for (let i = 0, n = o.n ?? 12; i < n; i++) { const t = burn * rand(), q = positionAt(p, v.x, v.y, v.z, s.drag, s.grav, t); w.sparks.emit(q, range(-0.7, 0.7), range(-0.5, 0.5), range(-0.7, 0.7), bit, t, range(0.3, 1.3), grain()); }
+  if (o.crumble) for (let i = 0; i < o.crumble; i++) { // 末段崩成碎块：大小悬殊，越靠头越密
+    const t = burn * (1 - 0.4 * rand() ** 2), q = positionAt(p, v.x, v.y, v.z, s.drag, s.grav, t), u = onSphere(), k = 1.6 * rand();
+    w.sparks.emit(q, u[0] * k + v.x * 0.1, u[1] * k + v.y * 0.1, u[2] * k + v.z * 0.1, { ...bit, life: 1.2, size: 0.045 }, t, range(0.3, 1.3), grain());
   }
-  if (o.dye) w.plumes.thread(p, v.x, v.y, v.z, burn, o.dye, o.width ?? 0.09, s.drag, s.grav, range(3, 4.2));
+  if (o.dye) for (let i = 0; i < 2; i++) w.plumes.thread(p, v.x + range(-0.4, 0.4), v.y + range(-0.4, 0.4), v.z, burn, scale(o.dye, range(0.7, 1.1)), o.width ?? 0.06, s.drag, s.grav, range(2.6, 4), 0, { grow: 0.75, kink: 0.9, lump: range(0.3, 0.8) });
   return { v, s };
 }
 /** 花束：贴着筒口散开的一蓬彩星，烧完留下一片彩雾 */
 function mine(w: World, p: P3, d: THREE.Vector3, speed: number, t: Tint, n: number, haze: number, cone = 0.12) {
-  const s = spark(mix([3.6, 3.6, 3], t.head, 0.6), t.head, { life: 0.72, size: 0.06, drag: 1.5, grav: 0.5, trail: 0.06, flicker: 0.4 });
-  for (let i = 0; i < n; i++) { const q = onSphere(), k = speed * range(0.55, 1.1); w.sparks.emit(p, (d.x + q[0] * cone) * k, (d.y + q[1] * cone) * k, (d.z + q[2] * cone) * k, s, 0, range(0.7, 1.35), range(0.6, 1.4)); }
-  for (let i = 0; i < 7; i++) {
+  const s = spark(mix([3.6, 3.6, 3], t.head, 0.6), t.head, { life: 0.8, size: 0.036, drag: 1.5, grav: 0.5, trail: 0.075, flicker: 0.5 });
+  n = Math.round(n * 1.7);
+  for (let i = 0; i < n; i++) { const q = onSphere(), k = speed * range(0.55, 1.1); w.sparks.emit(p, (d.x + q[0] * cone) * k, (d.y + q[1] * cone) * k, (d.z + q[2] * cone) * k, s, 0, range(0.45, 1.4), grain()); }
+  for (let i = 0; i < 8; i++) {
     const q = onSphere(), k = speed * range(0.5, 1), c = cone * 0.9;
-    w.plumes.thread(p, (d.x + q[0] * c) * k, (d.y + q[1] * c) * k, (d.z + q[2] * c) * k, range(0.55, 0.9), t.dye, 0.05, s.drag, s.grav, range(2.4, 3.6));
+    w.plumes.thread(p, (d.x + q[0] * c) * k, (d.y + q[1] * c) * k, (d.z + q[2] * c) * k, range(0.55, 0.95), scale(t.dye, range(0.65, 1.15)), range(0.03, 0.06), s.drag, s.grav, range(2.2, 3.6), 0, { grow: 0.9, kink: 1, lump: range(0.4, 1) });
   }
   for (let i = 0; i < haze; i++) {
     const at = range(0.25, 0.75), q = onSphere(), e = positionAt(p, d.x * speed, d.y * speed, d.z * speed, s.drag, s.grav, at), r = at * speed * cone;
-    w.plumes.puff({ x: e.x + q[0] * r, y: e.y + q[1] * r, z: e.z + q[2] * r }, UP, t.dye, 0.17, 0.35, range(0.9, 1.5), 0.95, range(2.2, 3.4), at);
+    w.plumes.puff({ x: e.x + q[0] * r, y: e.y + q[1] * r, z: e.z + q[2] * r }, UP, scale(t.dye, range(0.6, 1)), 0.3, 0.25, range(0.6, 1.25), 0.7, range(2, 3.4), at, [d.x * speed * 0.22, d.y * speed * 0.22, d.z * speed * 0.22]);
   }
 }
 /** 筒口的浓烟团，被火光映成橙色 */
 function billow(w: World, p: P3, k = 1) {
   const q = onSphere();
-  w.plumes.puff({ x: p.x + q[0] * 0.3 * k, y: p.y + 0.25 + rand() * 0.7 * k, z: p.z + q[2] * 0.3 * k }, UP, mix([0.85, 0.42, 0.16], SMOKE, rand() * 0.5), 0.3, 0.2, range(0.5, 0.85) * k, 0.55, range(1.6, 2.6));
+  w.plumes.puff({ x: p.x + q[0] * 0.3 * k, y: p.y + 0.25 + rand() * 0.7 * k, z: p.z + q[2] * 0.3 * k }, UP, mix([0.8, 0.36, 0.12], SMOKE, rand() * 0.6), 0.42, 0.14, range(0.45, 0.85) * k, 0.35, range(1.6, 2.8), 0, [q[0] * 0.5, range(0.5, 1.5), q[2] * 0.5]);
 }
 /** 小花：柱头上开的一朵 */
 function bloom(w: World, p: P3, c: RGB, n: number, speed: number, life: number, trail = 0.13, size = 0.1) {
-  const s = spark([5.2, 4, 2.6], c, { life, drag: 2.2, size, grav: 0.35, trail });
-  for (let i = 0; i < n; i++) { const d = onSphere(), k = speed * range(0.75, 1.1); w.sparks.emit(p, d[0] * k, d[1] * k, d[2] * k, s, 0, range(0.7, 1.1)); }
+  const s = spark(mix([5, 4, 2.8], c, 0.45), c, { life, drag: 2.2, size: size * 0.5, grav: 0.35, trail, flicker: 0.25 }), fine = size > 0.05;
+  for (let i = 0; i < n; i++) {
+    const d = onSphere(), k = speed * (1 - 0.45 * rand() ** 2.5), burn = life * range(0.55, 1.15);
+    w.sparks.emit(p, d[0] * k, d[1] * k, d[2] * k, s, 0, burn / life, grain());
+    if (fine) w.plumes.tail(p, d[0] * k, d[1] * k, d[2] * k, burn, c, 0.1, 2.2, 0.35, range(0.25, 0.6), { many: 0.8, spread: 0.7 });
+  }
   w.sparks.emit(p, 0, 0, 0, spark([5, 4.4, 3.4], c, { life: 0.12, size: size * 6, trail: 0, grav: 0 }));
 }
 
 // ───────── 流星
-const METEOR = spark([3.4, 4.8, 5.6], [0.9, 2.9, 5.6], { life: 5.6, drag: 0.6, size: 0.14, grav: 0.5, trail: 0.34 });
+const METEOR = spark([3.4, 4.8, 5.6], [0.9, 2.9, 5.6], { life: 5.6, drag: 0.6, size: 0.085, grav: 0.5, trail: 0.12, flicker: 0.2 });
 /** 断断续续的金白碎火，留在原处慢慢暗下去 */
 const TRAILS = [spark([5, 4.4, 3.2], [2.6, 1.2, 0.4], { life: 1.9, drag: 1.4, size: 0.105, grav: 0.07, trail: 0.03, flicker: 0.5 }), spark([4.6, 2.6, 0.9], [2.2, 0.7, 0.14], { life: 2.2, drag: 1.4, size: 0.1, grav: 0.07, trail: 0.03, flicker: 0.5 }), spark([2.4, 4, 5], [0.5, 1.5, 3.2], { life: 1.7, drag: 1.4, size: 0.1, grav: 0.07, trail: 0.03, flicker: 0.4 })];
 const RISING = spark([5, 3.4, 1.4], [3.4, 1.5, 0.4], { life: 1.7, drag: 0.35, size: 0.08, grav: 1, trail: 0.06, flicker: 0.2 });
@@ -152,7 +162,8 @@ export class Meteor extends Firework {
   private launch(i: number) {
     const w = this.w, p = this.group.localToWorld(V((i - 1) * 0.215, 0.54, 0)), flight = range(1.5, 1.6), v = V([-5, 6, 0][i]! + range(-1, 1), range(31, 33), range(-20, -17));
     w.sparks.emit(p, v.x, v.y, v.z, RISING, 0, flight / RISING.life);
-    w.sparks.embers(p, v.x, v.y, v.z, RISING, { ...TRAILS[1]!, life: 0.6, size: 0.04 }, 260, flight);
+    w.sparks.embers(p, v.x, v.y, v.z, RISING, { ...TRAILS[1]!, life: 0.5, size: 0.03 }, 40, flight);
+    w.plumes.tail(p, v.x, v.y, v.z, flight, [4.6, 2.2, 0.6], 0.24, RISING.drag, RISING.grav, 0.8);
     muzzle(w, p, v.clone().normalize(), 1.2); for (let k = 0; k < 6; k++) billow(w, p);
     w.lookUp(flight + 6.6, 0.46);
     w.after(flight, () => this.fall(positionAt(p, v.x, v.y, v.z, RISING.drag, RISING.grav, flight)));
@@ -163,8 +174,12 @@ export class Meteor extends Firework {
       // 花边往外铺得开，中间的直直落下；每颗出发高低不一，落成一道帘子
       const a = rand() * 6.2832, s = 15 * Math.sqrt(rand()), vx = Math.cos(a) * s * 1.35, vz = Math.sin(a) * s * 0.8, vy = range(-1, 9);
       const life = w.sparks.emit(e, vx, vy, vz, { ...METEOR, ground: true }, 0, range(0.6, 1), range(0.7, 1.2));
-      w.sparks.emit(e, vx, vy, vz, { ...METEOR, from: [0.12, 0.4, 0.8], to: [0.06, 0.34, 0.85], size: 0.4, trail: 0 }, 0, life / METEOR.life);
-      w.sparks.embers(e, vx, vy, vz, METEOR, TRAILS[i % 4 === 0 ? 2 : i % 2]!, Math.round(life * 23), life);
+      w.sparks.emit(e, vx, vy, vz, { ...METEOR, from: [0.12, 0.4, 0.8], to: [0.06, 0.34, 0.85], size: 0.36, trail: 0, flicker: 0 }, 0, life / METEOR.life);
+      w.sparks.embers(e, vx, vy, vz, METEOR, { ...TRAILS[i % 4 === 0 ? 2 : i % 2]!, size: 0.045 }, Math.round(life * 4), life);
+      // 断续的长尾：靠火屑疏密不匀，不是一串珠子
+      const warm = i % 4 === 0 ? ([1.8, 3.4, 5] as const) : i % 2 ? ([5, 3, 1.2] as const) : ([5, 4.2, 2.9] as const);
+      w.plumes.tail(e, vx, vy, vz, life, warm, range(0.16, 0.26), METEOR.drag, METEOR.grav, range(1.5, 2.6), { spread: 0.5, sag: 0.12, many: range(0.45, 1) });
+      if (i % 3 === 0) w.plumes.thread(e, vx, vy, vz, life, [0.12, 0.2, 0.3], 0.05, METEOR.drag, METEOR.grav, life + 1.5, 0, { grow: 0.5, kink: 0.8, lump: 0.4 });
     }
     bloom(w, e, [1.6, 3.4, 5.4], 90, 17, 0.9);
     // 整片天被映蓝
@@ -177,101 +192,107 @@ export class Meteor extends Firework {
 }
 
 // ───────── 风车
-const SILVER = spark([5.2, 5.4, 5.8], [3, 3.2, 3.8], { life: 0.62, drag: 2.1, size: 0.015, trail: 0.04, grav: 0.55, flicker: 0.25, ground: true });
-const GILT = spark([5.4, 4, 2.2], [3.6, 1.5, 0.45], { life: 0.62, drag: 2.1, size: 0.0115, trail: 0.04, grav: 0.55, flicker: 0.25, ground: true });
-const ROSE = spark([5.4, 3.4, 3.4], [3.6, 0.9, 1.3], { life: 0.62, drag: 2.1, size: 0.0115, trail: 0.04, grav: 0.55, flicker: 0.25, ground: true });
+const SILVER = spark([5.2, 5.4, 5.8], [3, 3.2, 3.8], { life: 0.62, drag: 2.1, size: 0.0068, trail: 0.05, grav: 0.55, flicker: 0.25, ground: true });
+const GILT = spark([5.4, 4, 2.2], [3.6, 1.5, 0.45], { life: 0.62, drag: 2.1, size: 0.0064, trail: 0.05, grav: 0.55, flicker: 0.25, ground: true });
+const ROSE = spark([5.4, 3.4, 3.4], [3.6, 0.9, 1.3], { life: 0.62, drag: 2.1, size: 0.0064, trail: 0.05, grav: 0.55, flicker: 0.25, ground: true });
 const SPUTTER = spark([5, 2.4, 0.6], [2.4, 0.5, 0.06], { life: 0.5, drag: 2, size: 0.008, trail: 0.03, grav: 0.9, flicker: 0.4, ground: true });
-const TWIG = spark([5, 5, 5], [2.4, 2.6, 3.2], { life: 0.16, drag: 7, size: 0.007, trail: 0.03, grav: 0.3 });
-const NOZZLE = spark([7, 7, 7.4], [4, 4.2, 5], { life: 0.045, size: 0.05, trail: 0, grav: 0 });
-const HUB = 1.2, SIZE = 1.5, ARM = 0.155 * SIZE;
+const TWIG = spark([5, 5, 5], [2.4, 2.6, 3.2], { life: 0.16, drag: 7, size: 0.0045, trail: 0.03, grav: 0.3 });
+const NOZZLE = spark([7, 7, 7.4], [4, 4.2, 5], { life: 0.04, size: 0.05, trail: 0, grav: 0 });
+const HUB = 1.2, SIZE = 1.5;
 
-/** 立杆风车：三只药筒六个喷口，先是三瓣火，越转越快连成一个大银盘 */
+/** 一个三臂转盘：塑料骨架，三只药筒斜着装，喷气把它往反方向推 */
+function rotor(plastic: THREE.Material, paper: THREE.Material, cant: number) {
+  const g = new THREE.Group(), clay = plain(0x8d7350, 0.95);
+  for (let j = 0; j < 3; j++) {
+    const arm = new THREE.Group(); arm.rotation.z = (j * Math.PI * 2) / 3;
+    const cup = new THREE.Group(); cup.position.set(0, 0.06, 0); cup.rotation.z = cant;
+    cup.add(solid(new THREE.LatheGeometry([[0, -0.014], [0.012, -0.012], [0.02, -0.004], [0.0225, 0.008], [0.0225, 0.05], [0.021, 0.053], [0.0185, 0.053]].map(([x, y]) => new THREE.Vector2(x, y)), 28), plastic),
+      solid(new THREE.CylinderGeometry(0.0182, 0.0182, 0.06, 26, 1, true).translate(0, 0.055, 0), paper),
+      solid(new THREE.LatheGeometry([[0, 0.076], [0.005, 0.076], [0.0065, 0.083], [0.017, 0.085], [0.0186, 0.081]].map(([x, y]) => new THREE.Vector2(x, y)), 26), clay));
+    arm.add(solid(new THREE.CapsuleGeometry(0.0155, 0.05, 6, 18).translate(0, 0.034, 0), plastic), cup);
+    g.add(arm);
+  }
+  g.add(solid(new THREE.CylinderGeometry(0.027, 0.027, 0.03, 32).rotateX(Math.PI / 2), plastic));
+  return g;
+}
+const CANT = 0.42;
+/** 喷口离轴心的距离和角度偏移（随药筒斜装而偏） */
+const TIP = { r: Math.hypot(Math.sin(CANT) * 0.085, 0.06 + Math.cos(CANT) * 0.085) * SIZE, off: Math.atan2(Math.sin(CANT) * 0.085, 0.06 + Math.cos(CANT) * 0.085) };
+
+/** 立杆风车：前绿后紫两个三臂转盘，药筒斜向相反，一个顺时针一个逆时针；喷口时而重合成三个，时而散成六个 */
 export class Windmill extends Firework {
   override radius = 0.3;
   protected override fuseTime = 1.6;
-  private wheel = new THREE.Group();
-  private a = 0;
-  private spin = 0;
+  /** way 是转向：1 逆时针，-1 顺时针 */
+  private wheels: { g: THREE.Group; way: 1 | -1; z: number; a: number; spin: number; lag: number }[] = [];
   constructor(w: World) {
     super(w);
-    const red = plain(0xc8201c, 0.35), green = plain(0x1f7a45, 0.5), steel = plain(0xb9bcc2, 0.3, 0.9);
+    const red = plain(0xc8201c, 0.35), steel = plain(0xb9bcc2, 0.3, 0.9);
     this.group.add(solid(new THREE.LatheGeometry([[0, 0], [0.15, 0], [0.156, 0.008], [0.15, 0.018], [0.05, 0.026], [0.022, 0.05], [0.014, 0.09], [0, 0.09]].map(([x, y]) => new THREE.Vector2(x, y)), 48), red),
       solid(new THREE.CylinderGeometry(0.0105, 0.0125, HUB - 0.05, 16).translate(0, (HUB + 0.05) / 2, 0), red, 'pole'),
-      solid(new THREE.CylinderGeometry(0.008, 0.008, 0.075, 14).rotateX(Math.PI / 2).translate(0, HUB, 0.03), steel),
-      solid(new THREE.SphereGeometry(0.0165, 18, 14).translate(0, HUB, 0), red));
-    const paper = (bg: string, fg: string) => painted(128, 128, (g) => {
-      g.fillStyle = bg; g.fillRect(0, 0, 128, 128); g.strokeStyle = fg; g.lineWidth = 9;
-      for (let i = -128; i < 160; i += 32) { g.beginPath(); g.moveTo(i, 128); g.lineTo(i + 128, 0); g.stroke(); }
-      g.fillStyle = '#e9c04e'; g.fillRect(0, 0, 128, 9); g.fillRect(0, 119, 128, 9);
+      solid(new THREE.CylinderGeometry(0.008, 0.008, 0.19, 14).rotateX(Math.PI / 2).translate(0, HUB, 0.085), steel),
+      solid(new THREE.SphereGeometry(0.0175, 18, 14).translate(0, HUB, 0), red),
+      solid(new THREE.CylinderGeometry(0.015, 0.015, 0.008, 6).rotateX(Math.PI / 2).translate(0, HUB, 0.176), steel));
+    const paper = (bg: string, fg: string) => painted(128, 64, (g) => {
+      g.fillStyle = bg; g.fillRect(0, 0, 128, 64); g.strokeStyle = fg; g.lineWidth = 8;
+      for (let i = -64; i < 160; i += 32) { g.beginPath(); g.moveTo(i, 64); g.lineTo(i + 64, 0); g.stroke(); }
     }, { roughness: 0.5 });
-    const skins = [paper('#1f8a4c', '#8ed36a'), paper('#8a2a86', '#e58ad0')], clay = plain(0x8d7350, 0.95);
-    for (let j = 0; j < 3; j++) {
-      // 每支臂上并排一长一短两只药筒，喷口朝外，略微错开推着轮子转
-      const arm = new THREE.Group(); arm.rotation.z = (j * Math.PI * 2) / 3;
-      arm.add(solid(new THREE.BoxGeometry(0.03, 0.12, 0.009).translate(0, 0.06, 0), green));
-      for (const [k, x] of [[0, -0.021], [1, 0.021]] as const) {
-        const tube = new THREE.Group(); tube.position.set(x, 0.045, 0.021); tube.rotation.z = x > 0 ? -0.16 : 0.16;
-        tube.add(solid(new THREE.CylinderGeometry(0.0165, 0.0165, 0.105, 24, 1, true).translate(0, 0.0525, 0), skins[(j + k) % 2]!),
-          solid(new THREE.LatheGeometry([[0, 0.097], [0.0045, 0.097], [0.006, 0.103], [0.0155, 0.105], [0.0168, 0.101]].map(([p, y]) => new THREE.Vector2(p, y)), 20), clay),
-          solid(new THREE.CylinderGeometry(0.0155, 0.0155, 0.006, 20).translate(0, 0.003, 0), clay));
-        arm.add(tube);
-      }
-      this.wheel.add(arm);
+    for (const [way, color, skin, z, a] of [[-1, 0xa02a92, paper('#8a2a86', '#e9a0dc'), 0.052, Math.PI / 3], [1, 0x1d7d48, paper('#1f8a4c', '#a8de7a'), 0.128, 0]] as const) {
+      const g = rotor(plain(color, 0.38), skin, way * CANT);
+      g.scale.setScalar(SIZE); g.position.set(0, HUB, z); g.rotation.z = a;
+      this.group.add(g); this.wheels.push({ g, way, z, a, spin: 0, lag: way > 0 ? 0 : 0.35 });
     }
-    this.wheel.add(solid(new THREE.CylinderGeometry(0.046, 0.046, 0.011, 40).rotateX(Math.PI / 2).translate(0, 0, 0.0425), green),
-      solid(new THREE.CylinderGeometry(0.026, 0.03, 0.01, 6).rotateX(Math.PI / 2).translate(0, 0, 0.052), plain(0xe2b23c, 0.35, 0.6)),
-      solid(new THREE.SphereGeometry(0.008, 14, 10).translate(0, 0, 0.06), steel));
-    this.wheel.scale.setScalar(SIZE);
-    this.wheel.position.set(0, HUB, 0.03);
-    this.group.add(this.wheel);
-    const end = V(0.021 + Math.sin(0.16) * 0.101, 0.045 + Math.cos(0.16) * 0.101, 0.021).multiplyScalar(SIZE).add(this.wheel.position);
-    this.addFuse(end.x, end.y, end.z, 0.12, 0.35);
+    // 引线插在前面那个转盘最上面的喷口里
+    const t = Math.PI / 2 + TIP.off;
+    this.addFuse(Math.cos(t) * TIP.r * 0.93, HUB + Math.sin(t) * TIP.r * 0.93, 0.128, 0.12, 0.1);
   }
   protected override start() { const c = this.hub(); this.w.heat(c, 0.7); this.loops.push(this.w.sound.loop('fizz', c, 1), this.w.sound.loop('hiss', c, 0.6)); }
-  private hub() { return this.group.localToWorld(V(0, HUB, 0.05)); }
+  private hub(z = 0.09) { return this.group.localToWorld(V(0, HUB, z)); }
   protected burn(dt: number) {
-    const w = this.w, t = this.t, c = this.hub(), END = 13;
-    const turn = new THREE.Quaternion(), ax = V(1, 0, 0).applyQuaternion(this.group.getWorldQuaternion(turn)), ay = V(0, 1, 0), az = V(0, 0, 1).applyQuaternion(turn);
-    const k = Math.min(1, Math.max(0, (t - 0.9) / 0.5)) * Math.min(1, Math.max(0, (END - t) / 1.1));
-    this.spin += ((t < 1.2 ? 0.6 : Math.min(21, 2 + (t - 1.2) * 4.6)) * (t > END - 1 ? 0.5 : 1) - this.spin) * Math.min(1, dt * 2.4);
-    const da = this.spin * dt;
-    const dir = (a: number, out: THREE.Vector3) => out.set(0, 0, 0).addScaledVector(ax, Math.cos(a)).addScaledVector(ay, Math.sin(a)), d = V(), q = V();
-    if (t < 1.3) { // 先是喷口冒橙火
-      for (let n = dt * 260 + rand(); n >= 1; n--) {
-        const a = this.a + Math.PI / 2 + Math.floor(rand() * 3) * 2.094 + (rand() < 0.5 ? 0.3 : -0.3); dir(a, d); q.copy(c).addScaledVector(d, ARM);
-        w.sparks.emit(q, d.x * range(0.3, 2) + range(-0.5, 0.5), d.y * range(0.3, 2) + range(0, 0.9), d.z + range(-0.4, 0.4), SPUTTER, 0, range(0.4, 1.2));
+    const w = this.w, END = 13, c = this.hub(), turn = this.group.getWorldQuaternion(new THREE.Quaternion());
+    const ax = V(1, 0, 0).applyQuaternion(turn), az = V(0, 0, 1).applyQuaternion(turn), d = V(), q = V();
+    const dir = (a: number) => d.set(0, 0, 0).addScaledVector(ax, Math.cos(a)).setY(Math.sin(a));
+    const late = Math.min(1, Math.max(0, (this.t - 7) / 1.5)) * (this.t < 11.4 ? 1 : Math.max(0, 1 - (this.t - 11.4) * 2));
+    let power = 0;
+    for (const o of this.wheels) {
+      const t = this.t - o.lag, k = Math.min(1, Math.max(0, (t - 0.9) / 0.5)) * Math.min(1, Math.max(0, (END - 0.4 - t) / 1.1));
+      // 两边同样快，只是方向相反；慢慢加速，最后靠惯性停下来
+      o.spin += ((t < 1.1 ? 0.3 : Math.min(17, 1 + (t - 1.1) * 3.6)) * (k ? 1 : 0.3) - o.spin) * Math.min(1, dt * 2.4);
+      const da = o.way * o.spin * dt, hub = this.hub(o.z);
+      const nozzle = (j: number, back = 0) => o.a + da * (1 - back) + Math.PI / 2 + o.way * TIP.off + j * 2.0944;
+      if (t > 0 && t < 1.3) for (let n = dt * 170 + rand(); n >= 1; n--) { // 先冒橙火
+        dir(nozzle(Math.floor(rand() * 3))); q.copy(hub).addScaledVector(d, TIP.r);
+        const s = range(0.3, 2.2); w.sparks.emit(q, d.x * s + range(-0.5, 0.5), d.y * s + range(-0.1, 0.8), d.z * s + range(-0.4, 0.4), SPUTTER, 0, range(0.4, 1.3), grain());
       }
-      if (rand() < dt * 14) w.smoke.puff(c, { size: 0.06, grow: 0.9, life: 3, alpha: 0.2, speed: 0.4, up: 0.7 });
-    }
-    const late = Math.min(1, Math.max(0, (t - 7) / 1.5)) * (t < 11.4 ? 1 : Math.max(0, 1 - (t - 11.4) * 2));
-    for (let n = dt * 2700 * k + rand(); n >= 1; n--) {
-      const back = rand() * dt, a = this.a + da - this.spin * back + Math.PI / 2 + Math.floor(rand() * 3) * 2.094 + (rand() < 0.5 ? 0.27 : -0.27);
-      const s = range(4.2, 8.6), out = a - 0.12 + range(-0.13, 0.13) + range(-0.05, 0.05);
-      dir(a, d); q.copy(c).addScaledVector(d, ARM); dir(out, d);
-      // 喷口本身在动，火星带着切向速度，转快了就甩成旋臂
-      const tx = -Math.sin(a) * this.spin * ARM * 0.5, ty = Math.cos(a) * this.spin * ARM * 0.5, lean = range(-0.45, 0.45);
-      const style = rand() < late ? (rand() < 0.45 ? ROSE : GILT) : SILVER;
-      const vx = d.x * s + ax.x * tx + az.x * lean, vy = d.y * s + ty, vz = d.z * s + ax.z * tx + az.z * lean;
-      const life = w.sparks.emit(q, vx, vy, vz, style, 0, range(0.55, 1.35), range(0.7, 1.35));
-      if (rand() < 0.1) { // 飞到头再爆成小松针
-        const e = positionAt(q, vx, vy, vz, style.drag, style.grav, life);
-        if (e.y > 0.05) for (let i = 0; i < 5; i++) { const b = onSphere(); w.sparks.emit(e, b[0] * 1.3, b[1] * 1.3, b[2] * 1.3, TWIG, life, range(0.6, 1.3)); }
+      for (let n = dt * 2300 * k + rand(); n >= 1; n--) {
+        const a = nozzle(Math.floor(rand() * 3), rand()), s = 9 * (1 - 0.6 * rand() ** 1.6), out = a + o.way * 0.16 + (rand() + rand() - 1) * 0.2;
+        dir(a); q.copy(hub).addScaledVector(d, TIP.r); dir(out);
+        // 喷口在动，火星带一点切向速度；两个转盘甩的方向相反，叠起来正好成一团放射的直线
+        const v = o.way * o.spin * TIP.r * 0.5, tx = -Math.sin(a) * v, ty = Math.cos(a) * v, lean = range(-0.45, 0.45);
+        const style = rand() < late ? (rand() < 0.45 ? ROSE : GILT) : SILVER;
+        const vx = d.x * s + ax.x * tx + az.x * lean, vy = d.y * s + ty, vz = d.z * s + ax.z * tx + az.z * lean;
+        const life = w.sparks.emit(q, vx, vy, vz, style, 0, range(0.45, 1.4), grain());
+        if (rand() < 0.1) { // 飞到头再爆成小松针
+          const e = positionAt(q, vx, vy, vz, style.drag, style.grav, life);
+          if (e.y > 0.05) for (let i = 0; i < 5; i++) { const b = onSphere(); w.sparks.emit(e, b[0] * 1.3, b[1] * 1.3, b[2] * 1.3, TWIG, life, range(0.6, 1.3)); }
+        }
       }
+      if (k) for (let j = 0; j < 3; j++) { dir(nozzle(j)); w.sparks.emit(q.copy(hub).addScaledVector(d, TIP.r + 0.012), d.x * 2.4, d.y * 2.4, d.z * 2.4, NOZZLE, 0, 1, k * range(0.8, 1.1)); }
+      if (t > 0 && t < 2.6) for (let j = 0; j < 3; j++) if (rand() < dt * 9) { dir(nozzle(j)); q.copy(hub).addScaledVector(d, TIP.r + 0.1); w.plumes.puff(q, [-d.x, -d.y, 0.4], mix([0.75, 0.42, 0.22], [0.6, 0.6, 0.66], Math.min(1, t / 1.6)), 0.4, 0.06, range(0.25, 0.5), 0.4, range(1.4, 2.4), 0, [d.x * 1.2, d.y * 1.2 + 0.5, d.z * 1.2]); }
+      o.a += da; o.g.rotation.z = o.a; power += k / 2;
     }
-    if (k) for (let j = 0; j < 3; j++) for (const o of [-0.27, 0.27]) { dir(this.a + da + Math.PI / 2 + j * 2.094 + o, d); w.sparks.emit(q.copy(c).addScaledVector(d, ARM), 0, 0, 0, NOZZLE, 0, 1, k); }
-    this.a += da; this.wheel.rotation.z = this.a;
-    if (k && rand() < dt * 9) w.smoke.puff({ x: c.x + range(-0.5, 0.5), y: c.y + range(-0.2, 0.6), z: c.z - 0.2 }, { size: 0.2, grow: 1.7, life: 4, alpha: 0.11, speed: 0.6, up: 0.7 });
-    w.lights.flash(w.time, { x: c.x + az.x * 0.35, y: c.y, z: c.z + az.z * 0.35 }, late > 0.5 ? [1, 0.76, 0.58] : [0.86, 0.93, 1], (t < 1.1 ? 0.7 : 3.1 * k) * range(0.9, 1), 9);
-    this.loops[0]?.gain(k); this.loops[1]?.gain(t < 1.2 ? 1 : 0.35 * k);
-    if (t >= END) this.finish();
+    if (power && rand() < dt * 9) w.smoke.puff({ x: c.x + range(-0.5, 0.5), y: c.y + range(-0.2, 0.6), z: c.z - 0.2 }, { size: 0.2, grow: 1.7, life: 4, alpha: 0.11, speed: 0.6, up: 0.7 });
+    w.lights.flash(w.time, { x: c.x + az.x * 0.35, y: c.y, z: c.z + az.z * 0.35 }, late > 0.5 ? [1, 0.76, 0.58] : [0.86, 0.93, 1], (this.t < 1.1 ? 0.7 : 3.1 * power) * range(0.9, 1), 9);
+    this.loops[0]?.gain(power); this.loops[1]?.gain(this.t < 1.2 ? 1 : 0.35 * power);
+    if (this.t >= END) this.finish();
   }
 }
 
 // ───────── 水母
-const BELL = spark([5.4, 5.2, 4.6], [3.6, 3, 1.7], { life: 0.62, drag: 1.7, size: 0.028, trail: 0.045, grav: 0.75, flicker: 0.35 });
-const LIMB = spark([4.8, 4.6, 2.6], [2.6, 2.6, 0.7], { life: 0.9, drag: 1.5, size: 0.02, trail: 0.03, grav: 0.8, flicker: 0.6 });
+const BELL = spark([5.4, 5.2, 4.6], [3.6, 3, 1.7], { life: 0.66, drag: 1.7, size: 0.018, trail: 0.055, grav: 0.75, flicker: 0.4 });
+const LIMB = spark([4.8, 4.6, 2.6], [2.6, 2.6, 0.7], { life: 1, drag: 1.5, size: 0.011, trail: 0.045, grav: 0.8, flicker: 0.6 });
 const CROWN = spark([6, 5.8, 5], [5, 4.4, 3.2], { life: 0.05, size: 0.1, trail: 0, grav: 0 });
-const DART = spark([5.5, 0.9, 1.1], [5, 0.25, 0.55], { life: 2, drag: 0.5, size: 0.06, trail: 0.05, grav: 0.55 });
+const DART = spark([5.5, 0.9, 1.1], [5, 0.25, 0.55], { life: 2, drag: 0.5, size: 0.045, trail: 0.06, grav: 0.55 });
 const PARTY: RGB[] = [[0.9, 0.08, 0.24], [0.04, 0.32, 0.85], [0.95, 0.5, 0.04], [0.08, 0.55, 0.2], [0.34, 0.1, 0.75]];
 interface Jelly { x: number; z: number; at: number; v: THREE.Vector3; from: THREE.Vector3; life: number; phase: number; lit: boolean }
 const LIFT = 0.42;
@@ -326,7 +347,7 @@ export class Jellyfish extends Firework {
       if (t < 0 || t > j.life) { if (t > j.life && j.lit) { j.lit = false; this.pose(i, 0, -5, 0, 0, 0, 0.0001); } return; }
       if (!j.lit) {
         j.lit = true; j.from.copy(this.group.localToWorld(V(j.x, 0.15, j.z))); j.v.set(range(-3, 3), range(6, 9.2), range(-3.6, -1.6));
-        w.plumes.thread(j.from, j.v.x, j.v.y, j.v.z, j.life, [0.34, 0.4, 0.52], 0.055, LIFT, 0, range(6.5, 8), 0);
+        w.plumes.thread(j.from, j.v.x, j.v.y, j.v.z, j.life, [0.3, 0.36, 0.48], 0.045, LIFT, 0, range(6.5, 8), 0, { grow: 0.7, kink: 0.9, lump: 0.75 });
         for (let k = 0; k < 2; k++) billow(w, j.from, 0.7);
         w.sound.play('light', j.from, { gain: 0.6, rate: range(0.9, 1.3) });
       }
@@ -336,9 +357,9 @@ export class Jellyfish extends Firework {
       this.pose(i, l.x, l.y, l.z, t * 34, 0.16);
       up++; sum += q.y;
       // 从伞边往外、往下甩，罩成一口钟；里面垂几根长须
-      for (let n = dt * 300 * end + rand(); n >= 1; n--) {
+      for (let n = dt * 270 * end + rand(); n >= 1; n--) {
         const a = rand() * 6.2832, limb = rand() < 0.25, s = limb ? range(0.1, 0.5) : range(0.9, 2.5), b = rand() * dt;
-        w.sparks.emit({ x: q.x + Math.cos(a) * 0.04, y: q.y - j.v.y * fall * b, z: q.z + Math.sin(a) * 0.04 }, Math.cos(a) * s + j.v.x * fall, j.v.y * fall * 0.45 + (limb ? -2.4 : range(-0.6, 0.5)), Math.sin(a) * s + j.v.z * fall, limb ? LIMB : BELL, 0, range(0.5, 1.25), range(0.7, 1.4));
+        w.sparks.emit({ x: q.x + Math.cos(a) * 0.04, y: q.y - j.v.y * fall * b, z: q.z + Math.sin(a) * 0.04 }, Math.cos(a) * s + j.v.x * fall, j.v.y * fall * 0.45 + (limb ? -2.4 : range(-0.6, 0.5)), Math.sin(a) * s + j.v.z * fall, limb ? LIMB : BELL, 0, range(0.35, 1.3), grain());
       }
       w.sparks.emit({ x: q.x, y: q.y + 0.05, z: q.z }, 0, 0, 0, CROWN);
       if (rand() < dt * 2.2) w.plumes.puff(q, [0, 1, 0], [0.3, 0.38, 0.55], 0.1, 0.1, range(0.45, 0.8), 0.9, range(3, 4.5));
@@ -346,7 +367,7 @@ export class Jellyfish extends Firework {
     });
     while (this.darts.length && this.t > this.darts[0]!) { // 夹在中间的红流星，走得快
       this.darts.shift();
-      for (const s of [-1, 1]) { const v = V(s * range(2, 4.6), range(13, 16), range(-7, -4)); w.sparks.emit(base, v.x, v.y, v.z, DART); w.plumes.thread(base, v.x, v.y, v.z, 2, [0.42, 0.34, 0.42], 0.045, DART.drag, DART.grav, 6); }
+      for (const s of [-1, 1]) { const v = V(s * range(2, 4.6), range(13, 16), range(-7, -4)); w.sparks.emit(base, v.x, v.y, v.z, DART); w.plumes.thread(base, v.x, v.y, v.z, 2, [0.42, 0.32, 0.4], 0.032, DART.drag, DART.grav, 6, 0, { grow: 0.6, kink: 1.1, lump: 0.7 }); }
       w.sound.play('thump', base, { gain: 0.35, rate: 1.5 });
     }
     if (up) { const h = sum / up; w.lookUp(0.7, Math.min(0.5, 0.06 + h * 0.065)); w.lights.flash(w.time, { x: base.x, y: Math.max(1, h * 0.6), z: base.z - 1.5 }, [1, 0.95, 0.85], Math.min(3 + h * 1.4, 14) * Math.min(1, 0.35 + up / 14), 9, false, false); }
@@ -393,8 +414,8 @@ export class ZFan extends Firework {
     const w = this.w, p = this.group.localToWorld(V(u * 0.33, 0.31, ((row % 5) - 2) * 0.07)), side = u * 46 * DEG, d = fan(side, 0.66);
     muzzle(w, p, d, 0.42);
     if (rand() < 0.7) billow(w, p, 0.9);
-    for (let k = 0; k < 3; k++) pearl(w, p, fan(side + (k - 1) * 0.035 + range(-0.02, 0.02), 0.66 + range(-0.05, 0.05)), range(28, 34), range(1.25, 1.6), VIOLET, { width: 0.06 });
-    for (let k = 0; k < 2; k++) comet(w, p, fan(side + range(-0.035, 0.035), 0.66 + range(-0.05, 0.05)), range(22, 26), range(0.95, 1.15), EMBER, { n: 34, dye: [0.95, 0.24, 0.03], width: 0.085 });
+    for (let k = 0; k < 3; k++) pearl(w, p, fan(side + (k - 1) * 0.035 + range(-0.02, 0.02), 0.66 + range(-0.05, 0.05)), range(28, 34), range(1.25, 1.6), VIOLET, { width: 0.045, grow: 0.5 });
+    for (let k = 0; k < 2; k++) comet(w, p, fan(side + range(-0.035, 0.035), 0.66 + range(-0.05, 0.05)), range(22, 26), range(0.95, 1.15), EMBER, { dye: [0.95, 0.24, 0.03], width: 0.07, keep: 0.8 });
     mine(w, p, d, 17, JADE, 16, 2);
     w.lookUp(3.2, 0.33);
     w.lights.flash(w.time, { x: p.x + d.x * 12, y: 9, z: p.z - 8 }, [0.72, 0.62, 1], 70, 3, false, false);
@@ -402,8 +423,8 @@ export class ZFan extends Firework {
 }
 
 const AZURE: Tint = { head: [0.9, 2.4, 5.8], dye: [0.17, 0.3, 0.55] }, EMERALD: Tint = { head: [1, 4.8, 2.3], dye: [0.05, 0.62, 0.32] };
-const SAPPHIRE = spark([1.6, 2.6, 6], [0.25, 0.6, 5.8], { life: 0.9, drag: 1.6, size: 0.21, grav: 0.35, trail: 0.02, flicker: 0.55 });
-const FLAKE = spark([5.2, 2.1, 0.5], [3.4, 0.9, 0.12], { life: 1.3, drag: 1.3, size: 0.17, grav: 0.3, trail: 0.03, flicker: 0.5 });
+const SAPPHIRE = spark([1.6, 2.6, 6], [0.25, 0.6, 5.8], { life: 0.9, drag: 1.6, size: 0.085, grav: 0.35, trail: 0.03, flicker: 0.5 });
+const FLAKE = spark([5.2, 2.1, 0.5], [3.4, 0.9, 0.12], { life: 1.3, drag: 1.3, size: 0.07, grav: 0.3, trail: 0.03, flicker: 0.5 });
 
 /** 像芭蕾一样左一下右一下：翠绿花雾打底，橙色碎焰居中，蓝星成团，细线挑着蓝珠 */
 export class Ballet extends Firework {
@@ -438,14 +459,14 @@ export class Ballet extends Firework {
     muzzle(w, p, d, 0.45, [1, 0.5, 0.25]);
     if (rand() < 0.75) billow(w, p);
     const top = grand ? 1.15 : 1;
-    for (let k = 0; k < 2; k++) pearl(w, p, fan(side + range(-0.06, 0.06), back + range(-0.06, 0.06)), range(29, 36) * top, range(1.5, 1.95), AZURE, { width: 0.03, size: 0.12 });
-    const { v, s } = comet(w, p, fan(side + range(-0.03, 0.03), back), range(22, 27) * top, range(1, 1.2), EMBER, { n: 58, crumble: 20, dye: [0.95, 0.27, 0.03], width: 0.05 });
-    comet(w, p, fan(side + range(-0.05, 0.05), back + range(-0.03, 0.03)), range(20, 24), range(0.9, 1.1), EMBER, { n: 50, crumble: 16, dye: [0.95, 0.27, 0.03], width: 0.05 });
-    for (let i = 0; i < 9; i++) { const t = range(0.75, 1.1), e = positionAt(p, v.x, v.y, v.z, s.drag, s.grav, t); w.sparks.emit(e, range(-1.2, 1.2), range(-0.6, 1.4), range(-1.2, 1.2), FLAKE, t, range(0.5, 1.2)); }
+    for (let k = 0; k < 2; k++) pearl(w, p, fan(side + range(-0.06, 0.06), back + range(-0.06, 0.06)), range(29, 36) * top, range(1.5, 1.95), AZURE, { width: 0.028, grow: 0.3, kink: 1.3 });
+    const { v, s } = comet(w, p, fan(side + range(-0.03, 0.03), back), range(22, 27) * top, range(1, 1.2), EMBER, { crumble: 46, dye: [0.9, 0.24, 0.02], width: 0.045, keep: 1.5 });
+    comet(w, p, fan(side + range(-0.05, 0.05), back + range(-0.03, 0.03)), range(20, 24), range(0.9, 1.1), EMBER, { crumble: 30, dye: [0.9, 0.24, 0.02], width: 0.045, keep: 1.3 });
+    for (let i = 0; i < 9; i++) { const t = range(0.75, 1.1), e = positionAt(p, v.x, v.y, v.z, s.drag, s.grav, t); w.sparks.emit(e, range(-1.2, 1.2), range(-0.6, 1.4), range(-1.2, 1.2), FLAKE, t, range(0.5, 1.2), grain()); }
     if (rand() < 0.55 || grand) { // 一团闪着的蓝星
       const t = range(0.6, 0.95), e = positionAt(p, v.x, v.y, v.z, s.drag, s.grav, t);
-      for (let i = 0; i < 8; i++) { const q = onSphere(); w.sparks.emit({ x: e.x + q[0] * 0.5, y: e.y + q[1] * 0.5, z: e.z + q[2] * 0.5 }, q[0] * 1.8 + v.x * 0.2, q[1] * 1.8 + v.y * 0.2, q[2] * 1.8 + v.z * 0.2, SAPPHIRE, t + range(0, 0.1), range(0.5, 1.1)); }
-      w.plumes.puff(e, UP, [0.03, 0.14, 1], 0.3, 0.3, 1.1, 0.95, 1.6, t);
+      for (let i = 0; i < 12; i++) { const q = onSphere(); w.sparks.emit({ x: e.x + q[0] * 0.5, y: e.y + q[1] * 0.5, z: e.z + q[2] * 0.5 }, q[0] * 1.8 + v.x * 0.2, q[1] * 1.8 + v.y * 0.2, q[2] * 1.8 + v.z * 0.2, SAPPHIRE, t + range(0, 0.1), range(0.5, 1.1), grain()); }
+      w.plumes.puff(e, UP, [0.02, 0.1, 0.95], 0.5, 0.3, 1.2, 0.8, 1.7, t, [v.x * 0.15, v.y * 0.15, v.z * 0.15]);
     }
     mine(w, p, d, 17.5, EMERALD, 24, 2, 0.14);
     w.lookUp(3.4, 0.34);
@@ -463,7 +484,7 @@ const TRUNKS: { dye: RGB; fire: RGB; twig: RGB; glow: RGB }[] = [
   { dye: [0.95, 0.42, 0.06], fire: [5, 2.5, 0.5], twig: [0.95, 0.5, 0.1], glow: [1, 0.8, 0.5] },
   { dye: [0.08, 0.5, 0.24], fire: [1.2, 4.4, 1.8], twig: [0.14, 0.55, 0.3], glow: [0.7, 1, 0.75] },
 ];
-const LEAF = spark([5.6, 5.3, 4.4], [4.4, 3, 1.1], { life: 0.9, drag: 1.8, size: 0.1, grav: 0.3, trail: 0.05, flicker: 0.8 });
+const LEAF = spark([5.6, 5.3, 4.4], [4.4, 3, 1.1], { life: 1, drag: 1.8, size: 0.05, grav: 0.3, trail: 0.05, flicker: 0.8 });
 const DRIP = spark([4.8, 4.2, 3], [2.4, 1.2, 0.3], { life: 1.1, drag: 1.1, size: 0.045, grav: 0.6, trail: 0.06, flicker: 0.5 });
 
 /** 五根彩色火柱立成树干，顶上炸开白亮的树冠，金黄、红、蓝、绿的烟枝弯弯曲曲长出去 */
@@ -495,31 +516,34 @@ export class GoldenTree extends Firework {
     const d = fan(side, back), speed = range(25.5, 30), burn = 1.25, DRAG = 0.6, GRAV = 0.55;
     // 树干：十几颗弹挤在一起往上冲，彩烟并成一根粗柱
     for (let k = 0; k < 16; k++) {
-      const delay = k * 0.03, q = onSphere(), e = V(d.x + q[0] * 0.016, d.y + q[1] * 0.016, d.z + q[2] * 0.016), s = speed * range(0.93, 1.03);
+      const delay = k * 0.03, q = onSphere(), e = V(d.x + q[0] * 0.016, d.y + q[1] * 0.016, d.z + q[2] * 0.02), s = speed * range(0.93, 1.03);
       w.after(delay, () => {
         if (k % 4 === 0) { muzzle(w, p, d, k ? 0 : 0.9); billow(w, p, 1.3); billow(w, p, 1.3); }
-        const st = spark([5.4, 4.6, 3.4], c.fire, { life: burn, drag: DRAG, grav: GRAV, size: 0.085, trail: 0.07 });
+        const st = spark([5.4, 4.6, 3.4], c.fire, { life: burn, drag: DRAG, grav: GRAV, size: 0.06, trail: 0.05, flicker: 0.3 });
         w.sparks.emit(p, e.x * s, e.y * s, e.z * s, st);
-        w.sparks.embers(p, e.x * s, e.y * s, e.z * s, st, spark(c.fire, scale(c.fire, 0.3), { life: 0.8, drag: 1.4, grav: 0.35, size: 0.055, trail: 0.05, flicker: 0.4 }), 22, burn);
-        w.plumes.thread(p, e.x * s, e.y * s, e.z * s, burn, c.dye, 0.115, DRAG, GRAV, range(3.6, 4.6));
+        if (k % 2) w.plumes.tail(p, e.x * s, e.y * s, e.z * s, burn, c.fire, 0.3, DRAG, GRAV, 0.9);
+        w.plumes.thread(p, e.x * s, e.y * s, e.z * s, burn, scale(c.dye, range(0.5, 1.05)), range(0.06, 0.12), DRAG, GRAV, range(3.4, 4.8), 0, { grow: 0.6, kink: 0.5, lump: range(0.1, 0.9) });
       });
     }
-    for (let k = 0; k < 26; k++) { const t = (k / 26) * burn, e = positionAt(p, d.x * speed, d.y * speed, d.z * speed, DRAG, GRAV, t), q = onSphere(), r = 0.08 + t * 0.26; w.plumes.puff({ x: e.x + q[0] * r, y: e.y + q[1] * r, z: e.z + q[2] * r }, UP, mix(SMOKE, c.dye, Math.min(1, 0.25 + k / 8)), 0.3, 0.16 + t * 0.1, 0.34 + t * 0.34, 0.6, range(2.8, 4), t + 0.1); }
+    for (let k = 0; k < 26; k++) { const t = (k / 26) * burn, e = positionAt(p, d.x * speed, d.y * speed, d.z * speed, DRAG, GRAV, t), q = onSphere(), r = 0.08 + t * 0.26; w.plumes.puff({ x: e.x + q[0] * r, y: e.y + q[1] * r, z: e.z + q[2] * r }, UP, scale(mix(SMOKE, c.dye, Math.min(1, 0.25 + k / 8)), range(0.55, 1)), 0.5, 0.16 + t * 0.1, 0.34 + t * 0.34, 0.4, range(2.6, 4.2), t + 0.1, [d.x * 2, d.y * 2, d.z * 2]); }
     // 从树干两边掉下来的碎火
-    for (let k = 0; k < 90; k++) { const t = range(0.1, burn), e = positionAt(p, d.x * speed, d.y * speed, d.z * speed, DRAG, GRAV, t), a = rand() * 6.28, s = range(0.3, 1.8); w.sparks.emit(e, Math.cos(a) * s, range(-1, 0.6), Math.sin(a) * s, DRIP, t + range(0, 0.9), range(0.5, 1.2), range(0.6, 1.3)); }
+    for (let k = 0; k < 90; k++) { const t = range(0.1, burn), e = positionAt(p, d.x * speed, d.y * speed, d.z * speed, DRAG, GRAV, t), a = rand() * 6.28, s = range(0.3, 1.8); w.sparks.emit(e, Math.cos(a) * s, range(-1, 0.6), Math.sin(a) * s, DRIP, t + range(0, 0.9), range(0.5, 1.2), grain()); }
     const end = positionAt(p, d.x * speed, d.y * speed, d.z * speed, DRAG, GRAV, burn);
     w.lookUp(burn + 3.9, 0.36);
     w.after(burn, () => this.crown(end, c, round, i));
   }
   private crown(e: P3, c: (typeof TRUNKS)[number], round: number, i: number) {
     const w = this.w, big = round === 2 ? 1.25 : 1;
-    for (let k = 0; k < 130; k++) { const q = onSphere(), s = range(1, 8.5) * big; w.sparks.emit(e, q[0] * s, q[1] * s + 1, q[2] * s, LEAF, range(0, 0.7), range(0.4, 1.2), range(0.6, 1.3)); }
+    for (let k = 0; k < 300; k++) { const q = onSphere(), s = 9 * rand() ** 1.5 * big; w.sparks.emit(e, q[0] * s, q[1] * s + 1, q[2] * s, LEAF, rand() ** 2 * 1.3, range(0.3, 1.2), grain()); }
     for (let k = 0; k < 42; k++) {
       const q = onSphere(), s = range(6.5, 16.5) * big, x = q[0] * s * 1.15, y = q[1] * s * 0.8 + 3.2, z = q[2] * s * 0.6, burn = range(0.9, 1.6), tone = range(0.75, 1.2);
-      w.plumes.thread(e, x, y, z, burn, scale(k % 6 === 0 ? TRUNKS[0]!.twig : c.twig, tone), range(0.07, 0.115), 1.05, 0.42, range(4, 5.6));
-      w.sparks.emit(e, x, y, z, spark([5, 4.4, 3], scale(c.twig, 4.6), { life: 1, drag: 1.05, grav: 0.42, size: 0.085, trail: 0.06 }), 0, burn);
+      w.plumes.thread(e, x, y, z, burn, scale(k % 6 === 0 ? TRUNKS[0]!.twig : c.twig, tone), range(0.04, 0.085), 1.05, 0.42, range(4, 5.6), 0, { grow: 0.55, kink: 1.5, lump: 1 });
+      w.plumes.tail(e, x, y, z, burn, scale(c.twig, 3.4), 0.12, 1.05, 0.42, 0.45, { many: 0.6 });
+      w.sparks.emit(e, x, y, z, spark([5, 4.4, 3], scale(c.twig, 4.6), { life: 1, drag: 1.05, grav: 0.42, size: 0.05, trail: 0.04, flicker: 0.3 }), 0, burn, grain());
     }
-    for (let k = 0; k < 6; k++) { const q = onSphere(); w.plumes.puff({ x: e.x + q[0] * 1.5, y: e.y + q[1] * 1.3, z: e.z + q[2] * 1.5 }, [-q[0], -q[1], -q[2]], mix([0.9, 0.8, 0.55], c.twig, 0.5), 0.3, 0.5, range(1.2, 2), 0.85, range(2.4, 3.6)); }
+    for (let k = 0; k < 13; k++) { const q = onSphere(); w.plumes.puff({ x: e.x + q[0] * 0.8, y: e.y + q[1] * 0.8, z: e.z + q[2] * 0.8 }, [-q[0], -q[1], -q[2]], mix([1, 0.85, 0.55], c.twig, range(0.2, 0.8)), 0.5, 0.4, range(0.8, 1.7), 0.45, range(2.2, 3.8), range(0, 0.3), [q[0] * 3, q[1] * 2.4, q[2] * 3]); }
+    // 树冠中心白炽地烧上一阵，不是一闪就没
+    for (let k = 0; k < 9; k++) { const q = onSphere(); w.sparks.emit({ x: e.x + q[0] * 1.1, y: e.y + q[1] * 1.1, z: e.z + q[2] * 1.1 }, q[0], q[1] + 0.8, q[2], spark([4.4, 4, 3.2], scale(c.fire, 0.5), { life: 1.1, drag: 1.5, size: 0.42, grav: 0.1, trail: 0.03, flicker: 0.45 }), range(0, 0.35), range(0.4, 1.2), range(0.4, 1.1)); }
     bloom(w, e, [4.8, 4, 2.4], 46, 9 * big, 0.6);
     w.lights.flash(w.time, e, c.glow, 330, 1.9, true);
     w.sound.play(i % 2 ? 'crack' : 'boom', e, { gain: 0.95, rate: range(0.9, 1.15), priority: i === 2 });
@@ -529,7 +553,7 @@ export class GoldenTree extends Firework {
 
 // ───────── 楼兰三色
 const VERMILION: RGB = [5.2, 1.25, 0.3], MAUVE: Tint = { head: [2.2, 1.7, 5.8], dye: [0.33, 0.2, 0.95] }, LIME: Tint = { head: [3.4, 4.6, 1.3], dye: [0.38, 0.62, 0.2] };
-const GOLDDUST = spark([5.4, 4.4, 2.6], [4, 2, 0.55], { life: 0.95, drag: 2.6, size: 0.1, grav: 0.3, trail: 0.02, flicker: 0.75 });
+const GOLDDUST = spark([5.4, 4.4, 2.6], [4, 2, 0.55], { life: 1, drag: 2.6, size: 0.042, grav: 0.3, trail: 0.04, flicker: 0.75 });
 
 /** 五座小炮台齐射：每道光柱下绿、中橙、上紫，柱头开红花，再往上是一片金色爆裂 */
 export class Loulan extends Firework {
@@ -572,15 +596,15 @@ export class Loulan extends Firework {
     muzzle(w, p, aim(0), b === 2 ? 0.8 : 0.3); if (rand() < 0.8) billow(w, p, 0.9);
     // 轮流换主色，三种颜色都看得到完整的一道
     const violet = v % 3 === 1 ? 4 : 2, orange = v % 3 === 1 ? 2 : 3;
-    for (let k = 0; k < orange; k++) comet(w, p, aim(), range(24, 28), range(0.95, 1.15), VERMILION, { n: 24, dye: [1, 0.22, 0.02], width: 0.07 });
-    for (let k = 0; k < violet; k++) pearl(w, p, aim(0.04), range(26, 31), range(1.2, 1.45), MAUVE, { width: 0.06, life: range(2.8, 3.8) });
+    for (let k = 0; k < orange; k++) comet(w, p, aim(), range(24, 28), range(0.95, 1.15), VERMILION, { dye: [0.95, 0.2, 0.02], width: 0.055, keep: 0.8 });
+    for (let k = 0; k < violet; k++) pearl(w, p, aim(0.04), range(26, 31), range(1.2, 1.45), MAUVE, { width: 0.045, life: range(2.6, 3.6), grow: 0.55 });
     mine(w, p, aim(0), 15, LIME, 16, 1, 0.07);
     const d = aim(0.02), e = positionAt(p, d.x * 29, d.y * 29, d.z * 29, 0.6, 0.55, 1.2);
     if (v % 2 === b % 2 || last) w.after(1.2, () => { bloom(w, e, pick<RGB>([[5, 0.9, 0.5], [5, 1.8, 0.4], [3.4, 0.9, 4.6]]), 84, range(10, 14), 1, 0.2, 0.14); if (b === 2) { w.lights.flash(w.time, e, [1, 0.55, 0.5], 190, 3, true); } w.sound.play('crack', e, { gain: 0.45, rate: range(0.9, 1.2) }); });
     if ((v + b * 2) % 5 === 0 || last) { // 窜得最高的一发，散成一丛丛金色小爆裂
       const g = aim(0.02), s = range(35, 38), t = 1.75, top = positionAt(p, g.x * s, g.y * s, g.z * s, 0.55, 0.55, t);
-      pearl(w, p, g, s, t, { head: [5, 4, 2], dye: [0.42, 0.36, 0.3] }, { width: 0.035 });
-      for (let k = 0; k < 18; k++) { const q = onSphere(), r = range(1, 5), at = t + range(0, 0.6), c = { x: top.x + q[0] * r * 1.3, y: top.y + q[1] * r, z: top.z + q[2] * r }; for (let j = 0; j < 20; j++) { const u = onSphere(), m = range(1.2, 4); w.sparks.emit(c, u[0] * m, u[1] * m, u[2] * m, GOLDDUST, at + range(0, 0.06), range(0.5, 1.3)); } }
+      pearl(w, p, g, s, t, { head: [5, 4, 2], dye: [0.42, 0.36, 0.3] }, { width: 0.028, grow: 0.5 });
+      for (let k = 0; k < 18; k++) { const q = onSphere(), r = range(1, 5), at = t + range(0, 0.6), c = { x: top.x + q[0] * r * 1.3, y: top.y + q[1] * r, z: top.z + q[2] * r }; for (let j = 0; j < 30; j++) { const u = onSphere(), m = 4.2 * rand() ** 0.7; w.sparks.emit(c, u[0] * m, u[1] * m, u[2] * m, GOLDDUST, at + range(0, 0.06), range(0.3, 1.3), grain()); } }
       w.after(t, () => { w.sound.play('crackle', top, { gain: 0.85 }); if (last && b === 2) w.lights.flash(w.time, top, [1, 0.88, 0.7], 420, 1.8, true); });
     }
     w.lookUp(3.6, 0.38);

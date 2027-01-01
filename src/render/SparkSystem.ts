@@ -85,8 +85,8 @@ void main() {
   // 尾巴越往后越细，头上有一点白热的芯：是燃烧的星，不是水滴
   float d = length(vec2(vUv.x, vUv.y - y)) / (vR * mix(0.35, 1.0, t));
   if (d > 1.0) discard;
-  float edge = exp(-d * d * 4.5);
-  float core = exp(-d * d * 22.0) * smoothstep(0.75, 1.0, t) * 0.4;
+  float rim = 1.0 - d * d, edge = exp(-d * d * 4.5) * rim * rim;
+  float core = rim * exp(-d * d * 22.0) * smoothstep(0.75, 1.0, t) * 0.4;
   float peak = max(vColor.r, max(vColor.g, vColor.b));
   gl_FragColor = vec4(vColor * edge * mix(0.03, 1.0, t * t) + vec3(peak) * core, 1.0);
 }`;
