@@ -20,6 +20,13 @@ const POSES: Record<string, Pose> = {
   cake: { yaw: 0.6, pitch: 0.5 },
   clouds: { yaw: 0.45, pitch: 0.4 },
   football: { yaw: 0.3, pitch: 0.2 },
+  meteor: { yaw: 0.35, pitch: 0.3 },
+  windmill: { yaw: 0.35, pitch: 0.1 },
+  jellyfish: { yaw: 0.45, pitch: 0.6, tip: 0.55 },
+  zfan: { yaw: 0.4, pitch: 0.42 },
+  ballet: { yaw: 0.4, pitch: 0.42 },
+  goldentree: { yaw: 0.3, pitch: 0.3 },
+  loulan: { yaw: 0.35, pitch: 0.42 },
   bees: { yaw: 0.6, pitch: 0.8, float: true, tip: 0.7, near: 1.2 },
   spinners: { yaw: 0.3, pitch: 0.75, tip: 0.5, near: 1.05 },
   hen: { yaw: -0.25, pitch: 0.08 },
@@ -59,6 +66,10 @@ function build(e: Entry, mini: boolean): THREE.Object3D {
   if (e.id === 'rocket') g.children[0]!.removeFromParent(); // 不要雪堆
   if (mini && e.id === 'rocket') { const s = g.getObjectByName('stick')!; s.scale.y = 0.5; s.position.y = 0.37; }
   else if (e.id === 'rocket') { const s = g.getObjectByName('stick')!; s.scale.y = 0.66; s.position.y = 0.74 * 0.34; }
+  if (e.id === 'windmill') { // 杆子太长，整体缩短，才看得清轮子
+    const cut = mini ? 0.78 : 0.5, pole = g.getObjectByName('pole')!; pole.scale.y = 1 - cut / 1.15; pole.position.y = 0.05 * (1 - pole.scale.y);
+    for (const o of g.children) if (o !== pole && new THREE.Box3().setFromObject(o).min.y > 0.5) o.position.y -= cut;
+  }
   g.getObjectByName('egg')?.scale.setScalar(0.034); // 先吹出一点，看得出是在下蛋
   return g;
 }
@@ -130,7 +141,7 @@ export class Showcase {
   get grabbing() { return !!this.grab; }
 
   private exhibit(e: Entry, mini = false): Exhibit {
-    const id = mini && ['sparkler', 'rocket', 'crackers'].includes(e.id) ? `${e.id}:mini` : e.id;
+    const id = mini && ['sparkler', 'rocket', 'crackers', 'windmill'].includes(e.id) ? `${e.id}:mini` : e.id;
     let x = this.exhibits.get(id);
     if (!x) {
       // 不占用游戏本身的随机数，固定种子下院子里的表现不变

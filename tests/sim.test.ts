@@ -44,6 +44,15 @@ describe('烟花', () => {
     expect(f.state).toBe('spent');
     expect(w.sparks.spawned).toBeGreaterThan(100);
   });
+  it('两个一起放也不会把还亮着的火花挤掉', () => {
+    for (const e of CATALOG.filter((c) => c.create)) {
+      const w = world(), f = e.create!(w), log: number[] = [];
+      f.group.position.set(0, e.mode === 'hang' ? 2.58 : 0, -3); f.ignite();
+      for (let i = 0; i < 60 * 25; i++) { w.update(1 / 60); f.update(1 / 60); log.push(w.sparks.spawned); }
+      const peak = Math.max(...log.map((v, i) => v - (log[i - 180] ?? 0))); // 任意 3 秒内生出来的
+      expect(peak, e.name).toBeLessThan(w.sparks.capacity / 2);
+    }
+  });
   it('单次绽放不会占满火花缓冲', () => {
     for (const k of BURSTS) {
       const w = world();

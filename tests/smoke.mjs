@@ -1,7 +1,7 @@
 // 用真实 Chrome 燃放并截图。各场景互相独立，可并行：
 //   node tests/smoke.mjs                 全部场景，同时跑 2 个（再多会互相抢显卡，反而更慢）
 //   node tests/smoke.mjs menu sky        只跑指定场景
-//   node tests/smoke.mjs --perf [clouds] 单独测帧率（不要和别的一起跑）
+//   node tests/smoke.mjs --perf [ballet] 单独测帧率，可加一种最费的（不要和别的一起跑）
 //   URL=... OUT=... 可改网址和截图目录
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -145,6 +145,18 @@ const scenes = {
   },
 };
 
+// 一盒放一种的：点火后在这些时刻各拍一张，最后应放完
+for (const [id, name, times, end] of [
+  ['meteor', '流星', [3.9, 5.2, 6.6, 8.4, 10], 20], ['windmill', '风车', [2, 3.1, 4.2, 6.5, 10.5], 18], ['jellyfish', '水母', [2.6, 4, 5.6, 7.4, 9], 16],
+  ['zfan', 'Z型特效彩花束', [2.5, 3.2, 4.4, 6.5, 10.6], 18], ['ballet', '春天芭蕾', [2.8, 4, 6.5, 8.4, 10.9], 18],
+  ['goldentree', '七彩黄金树', [2.9, 3.7, 4.6, 7.4, 10.4], 20], ['loulan', '楼兰三色', [2.9, 4.2, 6, 8, 11], 18],
+]) scenes[id] = async (t) => {
+  await t.hold(); await t.pick(id); await t.page.mouse.click(720, 560);
+  let at = 0;
+  for (const [i, x] of times.entries()) { await t.go(x - at); at = x; await t.shot(String(i)); }
+  await t.go(end - at); t.ok((await t.info()).items.join() === 'spent', name + '应放完');
+};
+
 let failed = false;
 if (process.argv.includes('--perf')) {
   // 同步读回像素来量单帧真实耗时，不受刷新率上限影响
@@ -157,7 +169,8 @@ if (process.argv.includes('--perf')) {
   await t.page.keyboard.press('4'); await t.page.mouse.click(480, 580);
   await t.page.keyboard.press('5'); await t.page.mouse.click(1130, 330);
   await t.go(6);
-  if (process.argv.includes('clouds')) { await t.pick('clouds'); await t.page.mouse.click(720, 560); await t.hold(); await t.go(9); } // 祥云最满的时候
+  const heavy = { clouds: 9, meteor: 9, ballet: 8.5, loulan: 9, zfan: 9, jellyfish: 6.5, goldentree: 10 }, which = process.argv.find((a) => a in heavy);
+  if (which) { await t.pick(which); await t.page.mouse.click(720, 560); await t.hold(); await t.go(heavy[which]); } // 各自最满的时候
   for (const q of ['high', 'mid', 'low']) {
     await t.page.evaluate((v) => { const s = document.getElementById('quality'); s.value = v; s.dispatchEvent(new Event('change')); }, q);
     const r = await t.page.evaluate(() => {

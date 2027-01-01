@@ -75,7 +75,7 @@ export class Hud {
       b.setAttribute('aria-checked', String(e === this.current));
       b.setAttribute('aria-description', e.about);
       b.dataset.id = id;
-      b.innerHTML = `<kbd>${i + 1}</kbd>${iconHtml(id)}<span>${e.name}</span>`;
+      b.innerHTML = `<kbd>${i + 1}</kbd>${iconHtml(id)}<span${e.name.length > 6 ? ' class="long"' : ''}>${e.name}</span>`;
       b.onclick = () => { this.pick(id); b.blur(); };
       this.wire(b, e);
       return b;
