@@ -149,7 +149,7 @@ const settings = loadSettings();
 const hud = new Hud(settings, {
   select(e) {
     cancelLookUp(); dropSparkler(); charge = -1;
-    $('tilt-box').hidden = e.mode !== 'insert'; $<HTMLInputElement>('tilt').value = String(tilt);
+    $('tilt-box').hidden = e.mode !== 'insert'; setTilt(tilt); pullTilt(false);
     if (e.mode === 'hang') facePole(); else if (turned) { turned = false; if (!visiting) goalYaw = 0; }
   },
   sweep, igniteAll, closer: (away) => { if (away) stepBack(); else visit(); },
@@ -457,7 +457,7 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (down) return;
   canvas.setPointerCapture(e.pointerId);
-  hud.toggleLibrary(false);
+  hud.toggleLibrary(false); pullTilt(false);
   setMouse(e);
   down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, button: e.button };
   if (e.button !== 0) return;
@@ -502,9 +502,21 @@ canvas.addEventListener('pointerleave', () => { over = false; });
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   if (hud.current.mode !== 'insert') dolly(e.deltaY);
-  else { tilt = Math.max(-0.5, Math.min(0.9, tilt + Math.sign(e.deltaY) * -0.04)); $<HTMLInputElement>('tilt').value = String(tilt); }
+  else setTilt(tilt + Math.sign(e.deltaY) * -0.04);
 }, { passive: false });
-$('tilt').oninput = () => { tilt = +$<HTMLInputElement>('tilt').value; };
+/** 窜天猴朝哪边斜；最近插好还没点的那支跟着转，看得见调成了什么样 */
+function setTilt(a: number) {
+  const changed = a !== tilt;
+  tilt = Math.max(-0.5, Math.min(0.9, a));
+  $<HTMLInputElement>('tilt').value = String(tilt);
+  const deg = Math.round(THREE.MathUtils.radToDeg(tilt));
+  $('tilt-now').textContent = Math.abs(deg) < 2 ? '笔直' : `${deg > 0 ? '往外' : '往回'} ${Math.abs(deg)}°`;
+  const last = [...items].reverse().find((i) => i instanceof Rocket && i.state === 'idle');
+  if (changed && last instanceof Rocket) last.tilt = tilt;
+}
+function pullTilt(open = !$('tilt-box').classList.contains('open')) { $('tilt-box').classList.toggle('open', open); $('tilt-open').setAttribute('aria-expanded', String(open)); }
+$('tilt').oninput = () => setTilt(+$<HTMLInputElement>('tilt').value);
+$('tilt-open').onclick = () => pullTilt();
 addEventListener('keydown', (e) => {
   if (!playing || hud.sheetOpen || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return;
   held.add(e.code);

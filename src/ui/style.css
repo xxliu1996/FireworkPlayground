@@ -208,8 +208,10 @@ body { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
 #view, #hud, #intro { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 #shot img { -webkit-touch-callout: default; pointer-events: auto; }
 button, label { touch-action: manipulation; }
-#tilt-box { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 16px; border-radius: 19px; background: var(--night); font-size: 14px; pointer-events: auto; }
-#tilt { width: 130px; accent-color: var(--gold); }
+#tilt-box { display: flex; align-items: center; height: 38px; border-radius: 19px; background: var(--night); font-size: 14px; pointer-events: auto; }
+#tilt-open { height: 100%; padding: 0 15px; border: 0; border-radius: inherit; background: none; white-space: nowrap; cursor: pointer; } #tilt-now { color: var(--gold); }
+#tilt { display: none; width: 150px; margin: 0 18px 0 0; accent-color: var(--gold); } #tilt-box.open #tilt { display: block; }
+body:not(.phone) #fold { display: none; }
 #library-close { width: 40px; height: 40px; margin: -6px -8px -6px 0; border: 0; border-radius: 6px; background: none; font-size: 27px; line-height: 1; cursor: pointer; }
 #library-close:hover { background: rgba(255, 220, 150, .14); }
 #card-go { display: none; }
@@ -310,15 +312,28 @@ button, label { touch-action: manipulation; }
   .phone .top button { min-width: 46px; min-height: 44px; place-content: center; padding: 0; }
   .phone .top span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .phone #hud { padding-bottom: 0; }
-  .phone .row { grid-template: "sweep lib . ignite" auto "bar bar bar bar" auto / auto auto 1fr auto; gap: 10px 8px; }
+  .phone .row { grid-template: "fold sweep lib . ignite" auto "bar bar bar bar bar" auto / auto auto auto 1fr auto; gap: 8px; }
   .phone #dock { display: contents; }
-  .phone .side, .phone #open-library { display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 0; min-height: 44px; padding: 0 14px 0 11px; border-radius: 22px; background: var(--night); font-size: 14px; }
-  .phone .side.hot { background: var(--red); }
-  .phone .side svg, .phone #open-library svg { width: 21px; height: 21px; margin: 0; }
+  .phone .side, .phone #open-library { display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 0; min-height: 42px; padding: 0 13px 0 10px; border-radius: 21px; background: var(--night); font-size: 14px; }
+  .phone .side.hot { background: var(--red); } .phone .side.hot.none { visibility: hidden; }
+  .phone .side svg, .phone #open-library svg { width: 20px; height: 20px; margin: 0; }
   .phone #open-library { grid-area: lib; } .phone #open-library::before { display: none; }
-  .phone #bar { grid-area: bar; gap: 2px; margin: 0 -10px; padding: 8px 10px max(10px, env(safe-area-inset-bottom)); background: var(--night); touch-action: none; -webkit-mask: none; mask: none; }
-  .phone #bar button { width: 76px; padding: 5px 0 8px; touch-action: none; } .phone #bar::after { width: 8px; }
-  .phone #bar button span { font-size: 13px; } .phone #bar button span.long { font-size: 11px; }
+  .phone #sweep, .phone #fold { width: 42px; padding: 0; } .phone #sweep span, .phone #fold span { display: none; }
+  .phone #fold { grid-area: fold; } .phone #fold svg { transition: rotate .2s; }
+  .phone #bar { grid-area: bar; gap: 0; margin: 0 -10px; padding: 4px 8px max(6px, env(safe-area-inset-bottom)); background: var(--night); touch-action: none; -webkit-mask: none; mask: none; }
+  .phone #bar button { width: 64px; padding: 3px 0 6px; gap: 0; border-radius: 12px; touch-action: none; } .phone #bar::after { width: 8px; }
+  .phone #bar canvas { width: 44px; height: 44px; }
+  .phone #bar button span { font-size: 12px; } .phone #bar button span.long { font-size: 10px; }
+  .phone.folded #bar, .phone.folded #sweep, .phone.folded #open-library { display: none; }
+  .phone.folded .row { margin-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .phone.folded #fold { width: auto; padding: 0 15px 0 11px; } .phone.folded #fold span { display: inline; } .phone.folded #fold svg { rotate: 180deg; }
+  /* 提示、凑近看、角度都在上面，不挡院子 */
+  .phone .say { display: contents; }
+  .phone #closer, .phone #tilt-box, .phone #hint { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 10px; }
+  .phone #closer { min-height: 44px; margin: 2px 0; padding: 0 15px; border-radius: 22px; background: var(--night); font-size: 14px; }
+  .phone #tilt-box { height: 44px; margin-top: 56px; border-radius: 22px; }
+  .phone #hint { right: 10px; margin-top: 62px; font-size: 14px; pointer-events: none; }
+  .phone .say:has(#tilt-box:not([hidden])) #hint { margin-top: 110px; }
   .phone .tile .pin, .phone #reset-bar { display: none; }
   .phone #shot { top: calc(max(10px, env(safe-area-inset-top)) + 58px); }
 }

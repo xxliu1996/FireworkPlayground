@@ -75,7 +75,12 @@ async function fingers({ page, shot, go, hold, pick, ok }) {
   // 仙女棒按住就着，松手就灭；鞭炮自动转到竹竿
   await pick('sparkler'); await touch('touchStart', [w * 0.5, h * 0.45]); await touch('touchMove', [w * 0.6, h * 0.4]); await go(0.8); await shot('sparkler'); await touch('touchEnd');
   await pick('crackers'); await go(2.5); await shot('pole');
-  await pick('rocket'); ok(await page.isVisible('#tilt-box'), '没有角度滑块'); await fits('窜天猴');
+  await pick('rocket'); ok(await page.isVisible('#tilt-box'), '没有角度按钮'); await fits('窜天猴');
+  await page.tap('#tilt-open'); await page.waitForTimeout(150);
+  await fp(() => { const t = document.getElementById('tilt'); t.value = '0.6'; t.dispatchEvent(new Event('input')); });
+  ok(await page.isVisible('#tilt') && (await page.textContent('#tilt-now')).includes('34'), '角度滑块没拉出来'); await fits('角度'); await shot('tilt');
+  ok(await fp(() => document.querySelector('.row').getBoundingClientRect().height < 140), '底部菜单太高');
+  await page.tap('#fold'); ok(!(await page.isVisible('#bar')), '菜单没收起来'); await fits('收起'); await shot('folded'); await page.tap('#fold'); ok(await page.isVisible('#bar'), '菜单没拉出来');
   // 菜单能滑到最后一样，滑动不误选，松手还会溜一段
   const bar = () => fp(() => { const b = document.getElementById('bar'); return { at: b.scrollLeft, end: b.scrollWidth - b.clientWidth, n: b.children.length, y: b.getBoundingClientRect().top + 40, now: window.__fp.hud.current.id }; });
   await page.waitForTimeout(200);

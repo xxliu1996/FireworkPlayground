@@ -32,7 +32,7 @@ export class Hud {
   private recent: string[] = [];
   private kind = '';
   private away = false;
-  private idle = 0;
+  private idle = -1;
   private shot?: { url: string; blob: Blob };
   private shotTimer = 0;
   current: Entry;
@@ -51,6 +51,7 @@ export class Hud {
     $('open-library').onclick = () => { this.toggleLibrary(); $('open-library').blur(); };
     this.takeIcons();
     const act = (id: string, fn: () => void) => { $(id).onclick = () => { fn(); $(id).blur(); }; };
+    act('fold', () => this.fold());
     act('sweep', on.sweep); act('ignite-all', on.igniteAll); act('photo', on.photo);
     act('mute', () => this.toggleMute());
     act('open-settings', () => this.openSheet('settings')); act('open-guide', () => this.openSheet('fire')); act('intro-guide', () => this.openSheet('fire'));
@@ -119,6 +120,11 @@ export class Hud {
     $('mute').lastElementChild!.textContent = this.muted ? '静音' : '声音';
     this.changed();
   }
+  /** 手机上把烟花菜单收起来，只留一个小按钮写着手上拿的是什么 */
+  private fold(on = !document.body.classList.contains('folded')) {
+    document.body.classList.toggle('folded', on);
+    $('fold').setAttribute('aria-expanded', String(!on)); $('fold').setAttribute('aria-label', on ? '拉出菜单' : '收起菜单');
+  }
   get bare() { return document.body.classList.contains('bare'); }
   /** 藏起所有按钮，只看烟花 */
   toggleBare(on = !this.bare) {
@@ -166,7 +172,7 @@ export class Hud {
   /** 还有几个没点 */
   setIdle(n: number) {
     if (n === this.idle) return;
-    this.idle = n; $('idle-count').textContent = String(n); $('idle-count').hidden = !n;
+    this.idle = n; $('idle-count').textContent = String(n); $('idle-count').hidden = !n; $('ignite-all').classList.toggle('none', !n);
   }
 
   // ───────── 下方菜单
@@ -235,7 +241,7 @@ export class Hud {
     const e = find(id);
     if (!e) return;
     this.recent = [...this.recent.filter((x) => x !== id), id];
-    this.current = e;
+    this.current = e; $('fold-name').textContent = e.name;
     const out = PHONE || this.settings.bar.includes(id) ? undefined : this.pin(id);
     this.drawBar();
     if (out || !this.coaching) this.hint(out ? `下方满了，换下了“${out}”。${e.hint}` : e.hint, 9);
