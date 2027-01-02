@@ -8,7 +8,7 @@ button, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 18px 20px; user-select: none; -webkit-user-select: none; }
-#hud button, #library, #shot { pointer-events: auto; }
+#hud button, #bar, #library, #shot { pointer-events: auto; }
 :root { --paper: #7d1414; --paper-deep: #5d0d10; --cream: #ffe9c4; --kai: "Kaiti SC", "STKaiti", "KaiTi", "Noto Serif CJK SC", serif; }
 /* 春联用的洒金红纸 */
 .paper { color: var(--cream); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420' fill='%23e9b24a' fill-opacity='.55'%3E%3Cpath opacity='0.85' d='M156.9 158.5L158.4 159.2L156.6 159.9z'/%3E%3Cpath opacity='0.25' d='M209.1 85.0L207.2 85.8L205.9 83.6L208.6 83.2z'/%3E%3Cpath opacity='0.4' d='M260.3 160.3L258.9 161.7L257.7 160.5L257.9 158.4L259.7 158.2z'/%3E%3Cpath opacity='0.85' d='M241.7 308.8L239.5 302.7L242.6 298.7L246.9 304.2z'/%3E%3Cpath opacity='0.6' d='M258.8 132.0L260.7 130.2L262.7 132.0L260.5 133.0z'/%3E%3Cpath opacity='0.4' d='M114.6 179.6L113.9 178.6L115.1 177.6L115.4 179.0z'/%3E%3Cpath opacity='0.25' d='M53.1 332.1L52.6 330.4L54.1 329.8L54.8 331.4z'/%3E%3Cpath opacity='0.6' d='M40.2 49.4L40.5 48.9L41.6 49.1L41.8 49.9L40.4 50.0z'/%3E%3Cpath opacity='0.25' d='M139.1 153.6L139.6 155.3L139.3 157.2L137.6 155.9L137.2 154.6z'/%3E%3Cpath opacity='0.85' d='M253.0 208.3L254.1 208.9L253.0 209.8L252.4 208.8z'/%3E%3Cpath opacity='0.85' d='M155.7 98.9L151.6 101.0L152.0 93.5z'/%3E%3Cpath opacity='0.85' d='M42.0 401.0L43.5 399.2L45.7 399.5L45.0 401.8L43.6 403.0z'/%3E%3Cpath opacity='0.25' d='M264.7 38.0L264.5 39.3L263.1 39.0L263.5 37.8z'/%3E%3Cpath opacity='0.85' d='M204.2 159.8L205.0 160.5L204.2 161.7L203.1 161.1L203.2 160.0z'/%3E%3Cpath opacity='0.6' d='M205.9 222.9L205.3 221.4L206.4 221.3z'/%3E%3Cpath opacity='0.4' d='M117.7 344.0L116.7 342.6L118.0 341.1L118.9 342.9z'/%3E%3Cpath opacity='0.4' d='M207.6 50.4L208.1 47.4L210.3 49.4z'/%3E%3Cpath opacity='0.25' d='M115.7 41.7L115.5 46.4L112.3 47.6L112.0 44.2z'/%3E%3Cpath opacity='0.25' d='M62.9 329.9L64.6 336.4L58.7 335.4z'/%3E%3Cpath opacity='0.4' d='M254.8 185.8L251.7 182.5L256.4 182.1z'/%3E%3Cpath opacity='0.85' d='M313.4 50.8L311.0 51.5L311.6 49.5z'/%3E%3Cpath opacity='0.85' d='M236.1 387.4L235.8 388.5L234.6 387.7z'/%3E%3Cpath opacity='0.6' d='M276.2 122.4L279.2 120.8L280.2 123.7L277.7 125.0z'/%3E%3Cpath opacity='0.85' d='M283.8 198.7L284.4 201.4L282.2 200.5z'/%3E%3Cpath opacity='0.25' d='M63.7 207.0L58.6 209.6L58.4 202.2L64.0 203.4z'/%3E%3Cpath opacity='0.6' d='M343.6 188.2L344.6 189.6L343.1 189.7z'/%3E%3Cpath opacity='0.6' d='M48.4 136.8L49.6 135.3L50.2 137.7z'/%3E%3Cpath opacity='0.85' d='M264.8 19.7L262.8 25.5L259.9 20.9z'/%3E%3Cpath opacity='0.25' d='M76.6 60.7L78.6 62.9L76.6 64.4L74.3 62.9z'/%3E%3Cpath opacity='0.4' d='M370.4 184.5L373.9 183.9L372.8 186.6z'/%3E%3Cpath opacity='0.25' d='M61.0 341.4L67.3 339.0L67.7 346.6z'/%3E%3Cpath opacity='0.25' d='M20.8 299.6L20.6 298.7L21.7 299.0z'/%3E%3Cpath opacity='0.85' d='M88.7 136.6L92.3 132.7L96.9 136.8z'/%3E%3Cpath opacity='0.85' d='M178.7 65.5L180.5 66.0L179.2 66.8z'/%3E%3Cpath opacity='0.85' d='M279.2 411.3L276.0 412.4L273.8 409.3L277.8 407.4z'/%3E%3Cpath opacity='0.85' d='M91.8 293.4L86.3 291.9L86.4 286.9L92.7 285.7L96.6 288.7z'/%3E%3Cpath opacity='0.6' d='M361.5 402.9L359.8 403.4L358.2 401.7L360.4 400.4L362.6 401.0z'/%3E%3Cpath opacity='0.85' d='M54.9 322.8L58.5 319.0L61.3 323.9z'/%3E%3Cpath opacity='0.25' d='M318.6 52.9L320.7 53.9L320.4 55.6L318.3 55.5z'/%3E%3Cpath opacity='0.25' d='M8.7 294.0L10.3 289.4L14.1 289.4L15.1 295.4L11.7 297.9z'/%3E%3Cpath opacity='0.4' d='M143.5 162.1L143.5 163.5L141.9 163.8L142.5 162.1z'/%3E%3Cpath opacity='0.4' d='M231.4 279.8L226.5 282.4L221.5 279.5L223.5 274.7L229.5 274.2z'/%3E%3Cpath opacity='0.6' d='M305.3 236.6L306.9 235.7L307.9 237.8L305.6 238.4z'/%3E%3Cpath opacity='0.4' d='M378.6 230.8L378.8 231.8L377.6 231.7L376.7 231.1L377.6 230.3z'/%3E%3Cpath opacity='0.25' d='M298.7 136.6L299.6 137.7L298.8 138.4z'/%3E%3Cpath opacity='0.85' d='M44.1 304.3L42.9 302.4L45.0 300.9L45.5 303.6z'/%3E%3C/svg%3E"), linear-gradient(160deg, #8e1917, var(--paper) 45%, #6c1012); box-shadow: 0 22px 60px rgba(0, 0, 0, .6), inset 0 0 0 1px rgba(255, 206, 110, .3); border-radius: 10px; }
@@ -256,7 +256,7 @@ button, label { touch-action: manipulation; }
   #shot { top: calc(max(10px, env(safe-area-inset-top)) + 74px); right: 14px; width: 230px; }
   label.note { flex-wrap: wrap; justify-content: center; } label.note span { flex-basis: 100%; }
 }
-/* 横着拿的手机：菜单竖在左手边，动作在右手边，中间留给烟花 */
+/* 特别矮的窗口：菜单竖在左边，动作在右边，中间留给烟花 */
 @media (max-height: 500px) {
   #hud { padding: 8px max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
   .top { padding: 3px; gap: 0; }
@@ -302,3 +302,32 @@ button, label { touch-action: manipulation; }
   #card-about { margin-bottom: 8px !important; }
   #card.docked[hidden] { display: none; }
 }
+
+/* ───────── 手机竖屏：上面只留图标，动作排一行，烟花单独一条左右滑 */
+#upright { display: none; }
+@media (orientation: portrait) {
+  .phone .top { padding: 2px; gap: 0; border-radius: 24px; }
+  .phone .top button { min-width: 46px; min-height: 44px; place-content: center; padding: 0; }
+  .phone .top span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .phone #hud { padding-bottom: 0; }
+  .phone .row { grid-template: "sweep lib . ignite" auto "bar bar bar bar" auto / auto auto 1fr auto; gap: 10px 8px; }
+  .phone #dock { display: contents; }
+  .phone .side, .phone #open-library { display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 0; min-height: 44px; padding: 0 14px 0 11px; border-radius: 22px; background: var(--night); font-size: 14px; }
+  .phone .side.hot { background: var(--red); }
+  .phone .side svg, .phone #open-library svg { width: 21px; height: 21px; margin: 0; }
+  .phone #open-library { grid-area: lib; } .phone #open-library::before { display: none; }
+  .phone #bar { grid-area: bar; gap: 2px; margin: 0 -10px; padding: 8px 10px max(10px, env(safe-area-inset-bottom)); background: var(--night); touch-action: none; -webkit-mask: none; mask: none; }
+  .phone #bar button { width: 76px; padding: 5px 0 8px; touch-action: none; } .phone #bar::after { width: 8px; }
+  .phone #bar button span { font-size: 13px; } .phone #bar button span.long { font-size: 11px; }
+  .phone .tile .pin, .phone #reset-bar { display: none; }
+  .phone #shot { top: calc(max(10px, env(safe-area-inset-top)) + 58px); }
+}
+@media (orientation: landscape) {
+  .phone #upright { position: fixed; z-index: 100; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 20px; background: #070b18; text-align: center; }
+  .phone #upright svg { width: 62px; height: 62px; fill: none; stroke: var(--gold); stroke-width: 1.4; animation: upright 2.4s ease-in-out infinite; }
+  .phone #upright b { color: var(--gold); font: 700 27px var(--kai); } .phone #upright span { font-size: 14px; opacity: .75; }
+  .phone #sheet, .phone #sheet::backdrop { visibility: hidden; }
+}
+@keyframes upright { 0%, 25% { rotate: 90deg; } 60%, 100% { rotate: 0deg; } }
+@media (prefers-reduced-motion: reduce) { .phone #upright svg { animation: none; } }
+@media (max-width: 480px) { #start, #intro-guide { padding-inline: 16px; font-size: 17px; white-space: nowrap; } }

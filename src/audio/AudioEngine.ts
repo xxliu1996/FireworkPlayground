@@ -16,6 +16,21 @@ const SPEED = 343, MAX_VOICES = 32;
 const RECORDED = { bark: 3 };
 const VARIANTS: Record<Exclude<SoundName, keyof typeof RECORDED>, number> = { boom: 4, crack: 3, pop: 6, thump: 2, whistle: 2, crackle: 3, fizz: 1, hiss: 1, wind: 1, light: 1, buzz: 1, step: 4, flop: 2 };
 
+/** iPhone 拨了静音，网页合成的声音会被一起关掉；登记成“播放媒体”就和看视频一样能出声 */
+function ignoreMuteSwitch() {
+  const session = (navigator as { audioSession?: { type: string } }).audioSession;
+  if (session) { session.type = 'playback'; return; }
+  if (!/iPhone|iPad|iPod/.test(navigator.userAgent)) return;
+  // 老系统没有这个接口：循环放一段无声的音频，效果一样
+  const n = 8000, wav = new DataView(new ArrayBuffer(44 + n)), text = (at: number, t: string) => { for (let i = 0; i < t.length; i++) wav.setUint8(at + i, t.charCodeAt(i)); };
+  text(0, 'RIFF'); wav.setUint32(4, 36 + n, true); text(8, 'WAVEfmt '); wav.setUint32(16, 16, true); wav.setUint16(20, 1, true); wav.setUint16(22, 1, true);
+  wav.setUint32(24, n, true); wav.setUint32(28, n, true); wav.setUint16(32, 1, true); wav.setUint16(34, 8, true); text(36, 'data'); wav.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) wav.setUint8(44 + i, 128);
+  const quiet = new Audio(URL.createObjectURL(new Blob([wav.buffer], { type: 'audio/wav' })));
+  quiet.loop = true;
+  void quiet.play().catch(() => {});
+}
+
 export class AudioEngine implements Sound {
   private ctx?: AudioContext;
   private master?: GainNode;
@@ -28,6 +43,7 @@ export class AudioEngine implements Sound {
   /** 必须在用户点击中调用，否则浏览器不允许发声 */
   start() {
     if (this.ctx) return;
+    ignoreMuteSwitch();
     const ctx = (this.ctx = new AudioContext());
     void ctx.resume();
     const comp = ctx.createDynamicsCompressor();

@@ -33,7 +33,7 @@ async function open(name, query = '', opts = {}) {
 }
 
 const phone = ([width, height]) => ({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
-/** 真的用手指操作一遍；竖屏横屏都走同一套 */
+/** 真的用手指操作一遍 */
 async function fingers({ page, shot, go, hold, pick, ok }) {
   const cdp = await page.context().newCDPSession(page);
   const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
@@ -76,6 +76,16 @@ async function fingers({ page, shot, go, hold, pick, ok }) {
   await pick('sparkler'); await touch('touchStart', [w * 0.5, h * 0.45]); await touch('touchMove', [w * 0.6, h * 0.4]); await go(0.8); await shot('sparkler'); await touch('touchEnd');
   await pick('crackers'); await go(2.5); await shot('pole');
   await pick('rocket'); ok(await page.isVisible('#tilt-box'), '没有角度滑块'); await fits('窜天猴');
+  // 菜单能滑到最后一样，滑动不误选，松手还会溜一段
+  const bar = () => fp(() => { const b = document.getElementById('bar'); return { at: b.scrollLeft, end: b.scrollWidth - b.clientWidth, n: b.children.length, y: b.getBoundingClientRect().top + 40, now: window.__fp.hud.current.id }; });
+  await page.waitForTimeout(200);
+  const b0 = await bar(); ok(b0.n === 19, `菜单应有 19 样，实际 ${b0.n}`);
+  await touch('touchStart', [w * 0.8, b0.y]); for (const k of [0.7, 0.55, 0.4, 0.25]) { await touch('touchMove', [w * k, b0.y]); await page.waitForTimeout(16); } await touch('touchEnd');
+  const b1 = await bar(); await page.waitForTimeout(500); const b2 = await bar();
+  ok(b1.at > b0.at + w * 0.4 && b2.at > b1.at + 20, `菜单滑不动 ${b0.at} → ${b1.at} → ${b2.at}`); ok(b2.now === 'rocket', '滑动时误选了烟花');
+  for (let i = 0; i < 6; i++) { await touch('touchStart', [w * 0.9, b0.y]); await touch('touchMove', [w * 0.5, b0.y]); await touch('touchMove', [w * 0.1, b0.y]); await touch('touchEnd'); await page.waitForTimeout(60); }
+  await page.waitForTimeout(400); const b3 = await bar(); ok(b3.at >= b3.end - 2, '滑不到最后一样'); await shot('bar');
+  await page.touchscreen.tap(w - 50, b0.y); ok((await bar()).now === 'dog', '点最后一样没选中');
   // 烟花库
   await page.tap('#open-library'); await page.waitForTimeout(400); await fits('烟花库');
   await page.locator('.tile .use').nth(8).tap(); await page.waitForTimeout(300); await shot('library');
@@ -84,13 +94,15 @@ async function fingers({ page, shot, go, hold, pick, ok }) {
   await page.tap('#open-guide'); for (const p of ['ways', 'yard', 'keys', 'about']) { await page.tap(`#sheet [data-page=${p}]`); await fits(p); await shot(p); }
   await page.tap('#sheet-close');
   // 玩到一半转屏
-  await page.setViewportSize({ width: h, height: w }); await page.waitForTimeout(450); await fits('转屏后'); await shot('turned');
-  ok(await fp(() => Math.abs(window.__fp.camera.aspect - innerWidth / innerHeight) < 0.01), '转屏后画面变形');
+  await page.setViewportSize({ width: h, height: w }); await page.waitForTimeout(450); await shot('turned');
+  ok(await page.isVisible('#upright') && await fp(() => !!document.elementFromPoint(innerWidth / 2, innerHeight / 2).closest('#upright')), '横过来应提示竖着玩');
+  await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(450); await fits('转回来');
+  ok(!(await page.isVisible('#upright')), '竖回来提示没消失');
+  ok(await fp(() => window.__fp.items.length) === 1 && await fp(() => Math.abs(window.__fp.camera.aspect - innerWidth / innerHeight) < 0.01), '转回来后院子不对');
 }
 
 const scenes = {
   phone: fingers,
-  phoneside: fingers,
   async ground(t) {
     await t.page.mouse.click(620, 560); await t.go(6); await t.shot('fountain');
     t.ok((await t.info()).items[0] === 'burning', '喷泉应在燃烧');
@@ -307,7 +319,7 @@ if (process.argv.includes('--perf')) {
 } else {
   const only = process.argv.slice(2), queue = Object.entries(scenes).reverse().filter(([n]) => !only.length || only.includes(n));
   const one = async ([name, run]) => {
-    const t = await open(name, '', name.startsWith('phone') ? phone(name === 'phone' ? [390, 760] : [760, 350]) : {});
+    const t = await open(name, '', name.startsWith('phone') ? phone([390, 660]) : {});
     try { await run(t); } catch (e) { t.errors.push(String(e)); }
     if (t.errors.length) { failed = true; console.error(`✗ ${name}\n  ` + [...new Set(t.errors)].join('\n  ')); } else console.log(`✓ ${name}`);
     await t.page.context().close();

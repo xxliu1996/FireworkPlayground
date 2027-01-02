@@ -21,6 +21,7 @@
   <canvas id="view" aria-label="3D 过年小院"></canvas>
 
   <div id="bubble" aria-live="polite" hidden></div>
+  <div id="upright" role="alert"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg><b>把手机竖过来玩</b><span>烟花往天上飞，竖着看才高。如果转不过来，先关掉手机的方向锁定</span></div>
   <main id="hud" hidden>
     <nav class="top" aria-label="菜单">
       <button id="open-guide" title="快捷键 H"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.500C10 5 7 4.500 4 4.800v13.400c3-.3 6 .2 8 1.800 2-1.600 5-2.100 8-1.800V4.800c-3-.3-6 .2-8 1.700zM12 6.500V20"/></svg><span>指南</span></button>
@@ -75,7 +76,7 @@
     <p class="sub">除夕夜，小院里，想放什么放什么</p>
     <div class="go"><button id="start" disabled>正在扫雪…</button><button id="intro-guide">先看指南</button></div>
     <label class="note"><input id="intro-flash" type="checkbox" class="switch"> 减少闪光<span>画面有闪光和爆炸声，对闪光敏感请打开；仍不舒服就马上停下</span></label>
-    <p class="note dim">游戏里随便放；现实中请遵守当地规定，小朋友要有大人陪同。<span class="m">戴耳机更好。</span><span class="t">手机横竖都能玩，横着更宽。</span></p>
+    <p class="note dim">游戏里随便放；现实中请遵守当地规定，小朋友要有大人陪同。<span class="m">戴耳机更好。</span><span class="t">手机请竖着拿。</span></p>
   </section>
 
   <p id="bare-tip" role="status" hidden>界面藏起来了<span class="m">，按 <kbd>U</kbd> 叫回来</span><span class="t">，点一下屏幕叫回来</span></p>
@@ -139,8 +140,8 @@
         <div><dt>两根手指拖</dt><dd>拿着仙女棒、摔炮时转视角</dd></div>
       </dl>
       <ul class="tips t">
-        <li><b>没声音？</b>iPhone 要把侧边的静音关掉，再把音量调大。</li>
-        <li><b>想全屏？</b>点右上角“全屏”。iPhone 没有这个按钮，可以在 Safari 里点分享，选“添加到主屏幕”，从桌面打开就是全屏。</li>
+        <li><b>没声音？</b>先按侧边的音量键调大，再看右上角的喇叭有没有关。</li>
+        <li><b>想全屏？</b>点右上角的全屏图标。iPhone 没有这个按钮，可以在 Safari 里点分享，选“添加到主屏幕”，从桌面打开就是全屏。</li>
       </ul>
       <dl class="keys m"><div><dt><kbd>1</kbd><kbd>–</kbd><kbd>8</kbd></dt><dd>选下方的烟花</dd></div><div><dt><kbd>B</kbd></dt><dd>打开烟花库</dd></div><div><dt><kbd>F</kbd></dt><dd>全部点燃</dd></div><div><dt><kbd>C</kbd></dt><dd>扫地</dd></div><div><dt><kbd>V</kbd></dt><dd>凑近看 / 站回去</dd></div><div><dt><kbd>P</kbd></dt><dd>拍照</dd></div><div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>走动</dd></div><div><dt><kbd>拖动</kbd><kbd>← →</kbd></dt><dd>转视角</dd></div><div><dt><kbd>滚轮</kbd></dt><dd>走近、退后</dd></div><div><dt><kbd>H</kbd></dt><dd>打开指南</dd></div><div><dt><kbd>M</kbd></dt><dd>开关声音</dd></div><div><dt><kbd>U</kbd></dt><dd>藏起 / 叫回界面</dd></div></dl>
     </section>

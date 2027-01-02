@@ -17,7 +17,7 @@ import { Debris } from './render/Debris';
 import { LightPool } from './render/LightPool';
 import { SmokeSystem } from './render/SmokeSystem';
 import { SparkSystem } from './render/SparkSystem';
-import { $, Hud, loadSettings, type Settings } from './ui/hud';
+import { PHONE, $, Hud, loadSettings, type Settings } from './ui/hud';
 
 const params = new URLSearchParams(location.search);
 
@@ -81,7 +81,7 @@ composer.addPass(new EffectPass(camera, bloom, new ToneMappingEffect({ mode: Ton
 // ───────── 画质
 // 手机屏幕小、像素密，同样的倍率会糊，所以单独一套；同时少做一道环境阴影
 const handheld = matchMedia('(hover: none) and (pointer: coarse)').matches;
-const DPR = handheld ? { high: 2, mid: 1.6, low: 1.1 } : { high: 1.5, mid: 1.25, low: 0.8 };
+const DPR = handheld ? { high: 2, mid: 1.8, low: 1.4 } : { high: 1.5, mid: 1.25, low: 0.8 };
 let level: keyof typeof DPR = handheld ? 'mid' : 'high', slow = 0, avg = 1 / 60;
 const WIDE = Math.tan(THREE.MathUtils.degToRad(25));
 function resize() {
@@ -352,8 +352,8 @@ let down: { x: number; y: number; lx: number; ly: number; moved: boolean; button
 let over = false, touching = handheld;
 const fingers = new Map<number, { x: number; y: number }>();
 document.body.classList.toggle('touch', handheld);
-addEventListener('pointerdown', (e) => { touching = e.pointerType === 'touch'; document.body.classList.toggle('touch', touching); audio.suspend(false); }, true);
-addEventListener('pointerup', () => audio.suspend(false), true); // iPhone 只认手指抬起，来电话之后靠它恢复声音
+addEventListener('pointerdown', (e) => { touching = e.pointerType === 'touch'; document.body.classList.toggle('touch', touching); wake(); }, true);
+addEventListener('pointerup', () => wake(), true); // iPhone 只认手指抬起，来电话之后靠它恢复声音
 /** 第二根手指按下来：放掉手上正做的事，改成走动和转头 */
 function letGo() {
   down = undefined; charge = -1; dropSparkler();
@@ -531,7 +531,11 @@ canvas.addEventListener('webglcontextlost', (e) => {
   sessionStorage.setItem('lost', '1');
   settings.quality = 'low'; hud.save(); location.reload();
 });
-document.addEventListener('visibilitychange', () => audio.suspend(document.hidden));
+/** 手机横过来就暂停，屏幕上请玩家竖过来 */
+const sideways = () => PHONE && innerWidth > innerHeight;
+function wake() { audio.suspend(document.hidden || sideways()); }
+document.addEventListener('visibilitychange', wake);
+addEventListener('resize', wake);
 
 function updateGuides() {
   const e = hud.current, busy = !playing || !over || !!down?.moved || !!visiting || !!lighter.target;
@@ -628,7 +632,7 @@ function loop(now: number) {
   requestAnimationFrame(loop);
   const real = (now - last) / 1000;
   last = now;
-  if (document.hidden) return;
+  if (document.hidden || sideways()) return;
   if (real < 0.25) autoQuality(real);
   if (!probe.hold) step(Math.min(real, 0.05));
   frame(real);

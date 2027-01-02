@@ -2,7 +2,7 @@
 
 在北方过年小院里亲手放烟花的 3D 网页小游戏。
 
-**在线玩：<https://xxliu1996.github.io/FireworkPlayground/>**（电脑、手机都能玩，手机横竖屏都行，建议戴耳机）
+**在线玩：<https://xxliu1996.github.io/FireworkPlayground/>**（电脑、手机都能玩，手机请竖着拿，建议戴耳机）
 
 > 画面含闪光和爆炸声，对闪光敏感的话请先打开"减少闪光"。
 

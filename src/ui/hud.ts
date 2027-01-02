@@ -2,6 +2,8 @@ import { CATALOG, KINDS, type Entry } from '../fireworks/catalog';
 import { Showcase } from './Showcase';
 
 /** 下方“随手放”的格数，对应数字键 1–8 */
+/** 手机（不算平板）：菜单一条滑到底放得下全部烟花，只支持竖着玩 */
+export const PHONE = matchMedia('(hover: none) and (pointer: coarse)').matches && Math.min(screen.width, screen.height) <= 600;
 export const SLOTS = 8;
 export interface Settings { volume: number; quality: 'auto' | 'high' | 'mid' | 'low'; quickFire: boolean; reduceFlash: boolean; bar: string[]; /** 放过哪些 */ seen: string[]; /** 已经会点火了 */ taught: boolean }
 const KEY = 'firework-playground';
@@ -41,6 +43,8 @@ export class Hud {
     this.current = find(settings.bar.includes('fountain') ? 'fountain' : settings.bar[0]!)!;
     this.buildLibrary();
     $('closer').onclick = () => { this.on.closer(this.away); $('closer').blur(); };
+    document.body.classList.toggle('phone', PHONE);
+    this.slide($('bar'));
     this.drawBar();
     $('card').onpointerenter = () => clearTimeout(this.cardTimer);
     $('card').onpointerleave = () => this.closeCard();
@@ -81,7 +85,7 @@ export class Hud {
     $('coach-skip').onclick = () => { this.learned(); $('coach-skip').blur(); };
     const full = $('full');
     full.hidden = !document.fullscreenEnabled;
-    full.onclick = () => { full.blur(); void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => this.hint('这个浏览器不让全屏')); };
+    full.onclick = () => { full.blur(); void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().then(() => { if (PHONE) void (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('portrait').catch(() => {}); })).catch(() => this.hint('这个浏览器不让全屏')); };
     document.addEventListener('fullscreenchange', () => { full.setAttribute('aria-pressed', String(!!document.fullscreenElement)); full.lastElementChild!.textContent = document.fullscreenElement ? '退出' : '全屏'; });
     $('shot-save').onclick = () => {
       if (!this.shot) return;
@@ -146,7 +150,7 @@ export class Hud {
     $('coach-place').textContent = this.current.mode === 'hang' ? '点竹竿上的绿圆环，挂上去' : '点一下雪地，放下它';
     [...c.children].slice(0, 3).forEach((li, i) => { li.classList.toggle('now', i === step); li.classList.toggle('did', i < step); });
   }
-  learned() { if (this.settings.taught) return; this.settings.taught = true; this.changed(); this.hint('会了！想换别的，点“烟花库”', 7); }
+  learned() { if (this.settings.taught) return; this.settings.taught = true; this.changed(); this.hint(PHONE ? '会了！想换别的，左右滑下面的菜单' : '会了！想换别的，点“烟花库”', 7); }
   /** 放过一种就盖个章 */
   mark(id: string) {
     const { seen } = this.settings;
@@ -157,7 +161,7 @@ export class Hud {
   private stamp() {
     const { seen, bar } = this.settings;
     for (const t of document.querySelectorAll<HTMLElement>('.tile')) t.classList.toggle('seen', seen.includes(t.dataset.id!));
-    $('library-count').textContent = `放过 ${seen.length}/${CATALOG.length}　下方 ${bar.length}/${SLOTS}`;
+    $('library-count').textContent = `放过 ${seen.length}/${CATALOG.length}${PHONE ? '' : `　下方 ${bar.length}/${SLOTS}`}`;
   }
   /** 还有几个没点 */
   setIdle(n: number) {
@@ -172,9 +176,35 @@ export class Hud {
     b.onfocus = () => { if (b.matches(':focus-visible')) this.openCard(e, b, 0); };
     b.onblur = () => { if (!b.matches(':hover')) this.closeCard(); };
   }
+  /** 手机上用手指拖菜单。自己算位置，因为 iPhone 的自带滑动在这种浮层里不可靠 */
+  private slide(bar: HTMLElement) {
+    let from: { id: number; x: number; left: number } | undefined, moved = false, v = 0, x = 0, t = 0, raf = 0;
+    bar.addEventListener('pointerdown', (e) => {
+      cancelAnimationFrame(raf); moved = false; v = 0;
+      if (bar.scrollWidth > bar.clientWidth) { from = { id: e.pointerId, x: e.clientX, left: bar.scrollLeft }; x = e.clientX; t = e.timeStamp; }
+    });
+    bar.addEventListener('pointermove', (e) => {
+      if (from?.id !== e.pointerId) return;
+      if (!moved && Math.abs(e.clientX - from.x) > 7) { moved = true; bar.setPointerCapture(e.pointerId); }
+      if (!moved) return;
+      bar.scrollLeft = from.left - (e.clientX - from.x);
+      const dt = Math.max(1, e.timeStamp - t);
+      v += ((x - e.clientX) / dt - v) * Math.min(1, dt / 40); x = e.clientX; t = e.timeStamp;
+    });
+    const end = (e: PointerEvent) => {
+      if (from?.id !== e.pointerId) return;
+      from = undefined;
+      if (!moved || e.timeStamp - t > 80) return; // 停住了再松手，就不再往前溜
+      let last = performance.now(), at = bar.scrollLeft;
+      const glide = (now: number) => { const dt = Math.min(40, now - last); last = now; at += v * dt; v *= Math.exp(-dt / 300); bar.scrollLeft = at; if (Math.abs(v) > 0.02) raf = requestAnimationFrame(glide); };
+      raf = requestAnimationFrame(glide);
+    };
+    bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+    bar.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); moved = false; } }, true);
+  }
   private drawBar() {
     const bar = $('bar'), left = bar.scrollLeft, top = bar.scrollTop;
-    bar.replaceChildren(...this.settings.bar.map((id, i) => {
+    bar.replaceChildren(...(PHONE ? CATALOG.map((e) => e.id) : this.settings.bar).map((id, i) => {
       const e = find(id)!, b = document.createElement('button');
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', String(e === this.current));
@@ -206,7 +236,7 @@ export class Hud {
     if (!e) return;
     this.recent = [...this.recent.filter((x) => x !== id), id];
     this.current = e;
-    const out = this.settings.bar.includes(id) ? undefined : this.pin(id);
+    const out = PHONE || this.settings.bar.includes(id) ? undefined : this.pin(id);
     this.drawBar();
     if (out || !this.coaching) this.hint(out ? `下方满了，换下了“${out}”。${e.hint}` : e.hint, 9);
     else this.hint('');
