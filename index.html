@@ -2,12 +2,18 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>烟花游乐场 FireworkPlayground</title>
   <meta name="description" content="打开网页就能放的 3D 烟花：仙女棒、摔炮、窜天猴、喷泉、大地红、组合礼花、七彩祥云、动感足球、流星、风车、水母、Z型特效彩花束、春天芭蕾、七彩黄金树、楼兰三色、小蜜蜂、母鸡下蛋、小狗拉屎。">
   <meta property="og:title" content="烟花游乐场 FireworkPlayground">
   <meta property="og:description" content="在北方过年小院里，亲手放一挂鞭炮。">
   <meta name="theme-color" content="#070b18">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="烟花游乐场">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-180.png">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="stylesheet" href="/src/ui/style.css">
 </head>
@@ -25,12 +31,12 @@
     </nav>
     <figure id="shot" aria-label="刚拍的照片" hidden>
       <img alt="刚拍的照片">
-      <figcaption><button id="shot-save">存到电脑</button><button id="shot-copy">复制</button><button id="shot-close" aria-label="关掉照片">不要了</button></figcaption>
+      <figcaption><button id="shot-save"><span class="m">存到电脑</span><span class="t">保存或分享</span></button><button id="shot-copy">复制</button><button id="shot-close" aria-label="关掉照片">不要了</button></figcaption>
     </figure>
     <section id="library" class="paper" aria-label="烟花库" hidden>
-      <header><h2>烟花库</h2><div id="library-tabs"></div><span id="library-count"></span></header>
+      <header><h2>烟花库</h2><div id="library-tabs"></div><span id="library-count"></span><button id="library-close" aria-label="关上烟花库">×</button></header>
       <div id="library-grid"></div>
-      <p>点图标就拿来放。右上角打勾的会留在下方菜单，对应数字键 1–8。</p>
+      <p>点图标就拿来放。右上角打勾的会留在菜单里<span class="m">，对应数字键 1–8</span><span class="t"></span>。</p>
     </section>
     <section id="card" aria-hidden="true" hidden>
       <canvas id="stage"></canvas>
@@ -38,6 +44,7 @@
         <h2><span id="card-name"></span><b id="card-verb"></b></h2>
         <p id="card-about"></p>
         <p id="card-hint"></p>
+        <button id="card-go">就放这个</button>
       </div>
     </section>
     <div class="bottom">
@@ -47,7 +54,7 @@
         <li><b>3</b><span>着了！松手就跑</span></li>
         <li class="skip"><button id="coach-skip">我会了</button></li>
       </ol>
-      <div class="say"><p id="hint" role="status" aria-live="polite"></p><button id="closer" class="chip" title="快捷键 V" hidden>凑近看<kbd>V</kbd></button></div>
+      <div class="say"><p id="hint" role="status" aria-live="polite"></p><label id="tilt-box" hidden>角度 <input id="tilt" type="range" min="-0.5" max="0.9" step="0.02"></label><button id="closer" class="chip" title="快捷键 V" hidden>凑近看<kbd>V</kbd></button></div>
       <div class="row">
         <button id="sweep" class="side" title="快捷键 C"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.500 4.500l-8 8M8.500 10.500l5 5c-1 3-3.500 4.500-9.500 4.500 0-6 1.500-8.500 4.500-9.500zM7.500 20c.2-1.800.8-3 2-4"/></svg><span>扫地</span></button>
         <div id="dock">
@@ -68,10 +75,10 @@
     <p class="sub">除夕夜，小院里，想放什么放什么</p>
     <div class="go"><button id="start" disabled>正在扫雪…</button><button id="intro-guide">先看指南</button></div>
     <label class="note"><input id="intro-flash" type="checkbox" class="switch"> 减少闪光<span>画面有闪光和爆炸声，对闪光敏感请打开；仍不舒服就马上停下</span></label>
-    <p class="note dim">游戏里随便放；现实中请遵守当地规定，小朋友要有大人陪同。适合用电脑玩，戴耳机更好。</p>
+    <p class="note dim">游戏里随便放；现实中请遵守当地规定，小朋友要有大人陪同。<span class="m">戴耳机更好。</span><span class="t">手机横竖都能玩，横着更宽。</span></p>
   </section>
 
-  <p id="bare-tip" role="status" hidden>界面藏起来了，按 <kbd>U</kbd> 叫回来</p>
+  <p id="bare-tip" role="status" hidden>界面藏起来了<span class="m">，按 <kbd>U</kbd> 叫回来</span><span class="t">，点一下屏幕叫回来</span></p>
 
   <dialog id="sheet" class="paper" aria-labelledby="sheet-title">
     <nav aria-label="目录">
@@ -79,7 +86,7 @@
       <button data-page="fire">怎么点火</button>
       <button data-page="ways">各种玩法</button>
       <button data-page="yard">院子里</button>
-      <button data-page="keys">按键</button>
+      <button data-page="keys"><span class="m">按键</span><span class="t">手势</span></button>
       <hr>
       <button data-page="settings">设置</button>
       <button data-page="about">关于</button>
@@ -89,14 +96,14 @@
     <section data-page="fire">
       <h3>怎么点火</h3>
       <ol class="steps">
-        <li><img src="./assets/guide/place.webp" width="480" height="300" alt="雪地上有一个绿色圆圈"><h4>放下</h4><p>在下方选一样烟花，点一下雪地。绿圈能放，红圈放不下。</p></li>
-        <li><img src="./assets/guide/light.webp" width="480" height="300" alt="手拿香点着引线"><h4>按住</h4><p>鼠标移到烟花上，按住左键别松。人会走过去，拿香凑近引线。</p></li>
+        <li><img src="./assets/guide/place.webp" width="480" height="300" alt="雪地上有一个绿色圆圈"><h4>放下</h4><p>在菜单里选一样烟花，点一下雪地。绿圈能放，红圈放不下。</p></li>
+        <li><img src="./assets/guide/light.webp" width="480" height="300" alt="手拿香点着引线"><h4>按住</h4><p><span class="m">鼠标移到烟花上，按住左键别松。</span><span class="t">手指按在烟花上别松。</span>人会走过去，拿香凑近引线。</p></li>
         <li><img src="./assets/guide/run.webp" width="480" height="300" alt="银色喷泉喷出火花"><h4>松手就跑</h4><p>引线冒火花就松手，人会自己跑回来，站远了看。</p></li>
       </ol>
       <ul class="tips">
         <li><b>没点着？</b>多半是松早了，要按住两秒左右。</li>
         <li><b>哑火了？</b>偶尔会这样，再按住点一次就行。现实里的哑炮千万别靠近。</li>
-        <li><b>嫌麻烦？</b>按 <kbd>F</kbd> 一次全点着，或者在设置里打开“放下就点火”。</li>
+        <li><b>嫌麻烦？</b><span class="m">按 <kbd>F</kbd> 一次全点着</span><span class="t">点右下角“全部点燃”</span>，或者在设置里打开“放下就点火”。</li>
       </ul>
     </section>
 
@@ -105,9 +112,9 @@
       <ul class="ways">
         <li><i data-icons="fountain cake"></i><div><h4>喷泉、礼花这些</h4><p>点雪地放下，再按住去点。挨着摆几个，会一个引着一个。</p></div></li>
         <li><i data-icons="crackers"></i><div><h4>大地红</h4><p>点右边竹竿上的绿圆环挂上去，再按住去点。</p></div></li>
-        <li><i data-icons="rocket"></i><div><h4>窜天猴</h4><p>点雪地插上。插之前滚动滚轮，可以调它朝哪边飞。</p></div></li>
-        <li><i data-icons="sparkler"></i><div><h4>仙女棒</h4><p>按住鼠标就点着，晃一晃能在空中写字，也能拿它去点别的引线。</p></div></li>
-        <li><i data-icons="snapper"></i><div><h4>摔炮</h4><p>点一下就扔，按久一点扔得更远。转视角改用右键拖动。</p></div></li>
+        <li><i data-icons="rocket"></i><div><h4>窜天猴</h4><p>点雪地插上。插之前拖动底下的“角度”，可以调它往哪边斜。</p></div></li>
+        <li><i data-icons="sparkler"></i><div><h4>仙女棒</h4><p>按住屏幕就点着，晃一晃能在空中写字，也能拿它去点别的引线。</p></div></li>
+        <li><i data-icons="snapper"></i><div><h4>摔炮</h4><p>点一下就扔，按久一点扔得更远。<span class="m">转视角改用右键拖动。</span><span class="t">转视角改用两根手指拖。</span></p></div></li>
       </ul>
     </section>
 
@@ -118,12 +125,24 @@
         <li><img src="./assets/guide/dog.webp" width="480" height="300" alt="蹲在窝边的狗"><h4>看家狗</h4><p>点它一下会叫，还会握手、打滚、装死。响得太厉害它会趴下。</p></li>
         <li><img src="./assets/guide/girl.webp" width="480" height="300" alt="趴在墙头的小姑娘"><h4>邻居家小孩</h4><p>趴在墙头看你放。近处一响就缩下去，放完了会喊“再来一个”。</p></li>
       </ul>
-      <ul class="tips"><li><b>凑近看</b>点一下放过的烟花，或者按 <kbd>V</kbd>，会走到跟前；再按一次站回去。</li></ul>
+      <ul class="tips"><li><b>凑近看</b>点一下放过的烟花<span class="m">，或者按 <kbd>V</kbd>，会走到跟前；再按一次站回去。</span><span class="t">，或者点“凑近看”，会走到跟前；再点一次站回去。</span></li></ul>
     </section>
 
     <section data-page="keys" hidden>
-      <h3>按键</h3>
-      <dl class="keys"><div><dt><kbd>1</kbd><kbd>–</kbd><kbd>8</kbd></dt><dd>选下方的烟花</dd></div><div><dt><kbd>B</kbd></dt><dd>打开烟花库</dd></div><div><dt><kbd>F</kbd></dt><dd>全部点燃</dd></div><div><dt><kbd>C</kbd></dt><dd>扫地</dd></div><div><dt><kbd>V</kbd></dt><dd>凑近看 / 站回去</dd></div><div><dt><kbd>P</kbd></dt><dd>拍照</dd></div><div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>走动</dd></div><div><dt><kbd>拖动</kbd><kbd>← →</kbd></dt><dd>转视角</dd></div><div><dt><kbd>滚轮</kbd></dt><dd>走近、退后</dd></div><div><dt><kbd>H</kbd></dt><dd>打开指南</dd></div><div><dt><kbd>M</kbd></dt><dd>开关声音</dd></div><div><dt><kbd>U</kbd></dt><dd>藏起 / 叫回界面</dd></div></dl>
+      <h3><span class="m">按键</span><span class="t">手势</span></h3>
+      <dl class="keys t">
+        <div><dt>点一下</dt><dd>放下烟花、叫狗</dd></div>
+        <div><dt>按住烟花</dt><dd>走过去点火，松手就跑</dd></div>
+        <div><dt>一根手指拖</dt><dd>转视角</dd></div>
+        <div><dt>两根手指张开</dt><dd>走近</dd></div>
+        <div><dt>两根手指捏合</dt><dd>退后</dd></div>
+        <div><dt>两根手指拖</dt><dd>拿着仙女棒、摔炮时转视角</dd></div>
+      </dl>
+      <ul class="tips t">
+        <li><b>没声音？</b>iPhone 要把侧边的静音关掉，再把音量调大。</li>
+        <li><b>想全屏？</b>点右上角“全屏”。iPhone 没有这个按钮，可以在 Safari 里点分享，选“添加到主屏幕”，从桌面打开就是全屏。</li>
+      </ul>
+      <dl class="keys m"><div><dt><kbd>1</kbd><kbd>–</kbd><kbd>8</kbd></dt><dd>选下方的烟花</dd></div><div><dt><kbd>B</kbd></dt><dd>打开烟花库</dd></div><div><dt><kbd>F</kbd></dt><dd>全部点燃</dd></div><div><dt><kbd>C</kbd></dt><dd>扫地</dd></div><div><dt><kbd>V</kbd></dt><dd>凑近看 / 站回去</dd></div><div><dt><kbd>P</kbd></dt><dd>拍照</dd></div><div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>走动</dd></div><div><dt><kbd>拖动</kbd><kbd>← →</kbd></dt><dd>转视角</dd></div><div><dt><kbd>滚轮</kbd></dt><dd>走近、退后</dd></div><div><dt><kbd>H</kbd></dt><dd>打开指南</dd></div><div><dt><kbd>M</kbd></dt><dd>开关声音</dd></div><div><dt><kbd>U</kbd></dt><dd>藏起 / 叫回界面</dd></div></dl>
     </section>
 
     <section data-page="settings" id="settings" hidden>

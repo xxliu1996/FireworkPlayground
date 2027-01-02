@@ -32,7 +32,65 @@ async function open(name, query = '', opts = {}) {
   };
 }
 
+const phone = ([width, height]) => ({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+/** 真的用手指操作一遍；竖屏横屏都走同一套 */
+async function fingers({ page, shot, go, hold, pick, ok }) {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+  const fp = (f) => page.evaluate(f), { width: w, height: h } = page.viewportSize();
+  const fits = async (when) => {
+    const bad = await fp(() => [...document.querySelectorAll('#hud button, #library button, #sheet[open] button, #sheet-close, #coach')].filter((b) => {
+      const r = b.getBoundingClientRect();
+      if (!r.width || b.closest('#bar, #library-grid, #sheet > section, #sheet > nav') || !b.checkVisibility()) return false;
+      return r.left < 0 || r.top < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5;
+    }).map((b) => b.id || b.textContent));
+    ok(!bad.length, `${when}：按钮跑出屏幕 ${bad}`);
+    ok(await fp(() => document.documentElement.scrollWidth <= innerWidth), `${when}：页面能左右滑`);
+  };
+  await fp(() => { const s = window.__fp.hud.settings; s.quickFire = false; }); await hold(); await go(1); await fits('院子');
+  // 点一下放，按住点火，松手跑
+  const spot = [w * 0.52, h * 0.62];
+  await touch('touchStart', spot); await touch('touchEnd'); await go(0.3);
+  ok(await fp(() => window.__fp.items.length) === 1, '点一下没放下烟花');
+  const at = await fp(() => { const { items, camera } = window.__fp, v = items[0].group.position.clone(); v.y += 0.2; v.project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; });
+  await touch('touchStart', [at[0] + 8, at[1]]);
+  ok(await fp(() => !!window.__fp.lighter.target), '手指按住没去点火');
+  await go(1.5); await shot('light');
+  for (let i = 0; i < 12 && !(await fp(() => window.__fp.lighter.lit)); i++) await go(0.5);
+  await touch('touchEnd'); await go(3); await shot('burn');
+  ok(await fp(() => window.__fp.items[0].state !== 'idle'), '没点着');
+  // 一根手指转头：画面跟手
+  const yaw = () => fp(() => window.__fp.look.yaw), y0 = await yaw();
+  await touch('touchStart', [w * 0.5, h * 0.3]); for (const k of [0.55, 0.6, 0.65, 0.7]) await touch('touchMove', [w * k, h * 0.3]); await touch('touchEnd');
+  ok(Math.abs(await yaw() - y0) > 0.03, '拖动没转视角');
+  ok(await fp(() => window.__fp.items.length) === 1, '拖动时误放了烟花');
+  // 两根手指张开走近
+  const z = () => fp(() => window.__fp.camera.position.z), z0 = await z();
+  await touch('touchStart', [w * 0.45, h * 0.5]); await touch('touchStart', [w * 0.45, h * 0.5], [w * 0.55, h * 0.5]);
+  for (const k of [0.05, 0.12, 0.2, 0.28]) await touch('touchMove', [w * (0.45 - k), h * 0.5], [w * (0.55 + k), h * 0.5]);
+  await touch('touchEnd'); await go(1.5);
+  ok(await z() < z0 - 0.3, `两指张开没走近 ${z0} → ${await z()}`);
+  ok(await fp(() => window.__fp.items.length) === 1, '两指操作误放了烟花');
+  await fp(() => window.__fp.stepBack()); await go(3);
+  // 仙女棒按住就着，松手就灭；鞭炮自动转到竹竿
+  await pick('sparkler'); await touch('touchStart', [w * 0.5, h * 0.45]); await touch('touchMove', [w * 0.6, h * 0.4]); await go(0.8); await shot('sparkler'); await touch('touchEnd');
+  await pick('crackers'); await go(2.5); await shot('pole');
+  await pick('rocket'); ok(await page.isVisible('#tilt-box'), '没有角度滑块'); await fits('窜天猴');
+  // 烟花库
+  await page.tap('#open-library'); await page.waitForTimeout(400); await fits('烟花库');
+  await page.locator('.tile .use').nth(8).tap(); await page.waitForTimeout(300); await shot('library');
+  await page.tap('#library-close'); ok(!(await page.isVisible('#library')), '叉号关不上烟花库'); await page.tap('#open-library'); await page.waitForTimeout(300);
+  await page.tap('#card-go'); ok(!(await page.isVisible('#library')), '烟花库没关上');
+  await page.tap('#open-guide'); for (const p of ['ways', 'yard', 'keys', 'about']) { await page.tap(`#sheet [data-page=${p}]`); await fits(p); await shot(p); }
+  await page.tap('#sheet-close');
+  // 玩到一半转屏
+  await page.setViewportSize({ width: h, height: w }); await page.waitForTimeout(450); await fits('转屏后'); await shot('turned');
+  ok(await fp(() => Math.abs(window.__fp.camera.aspect - innerWidth / innerHeight) < 0.01), '转屏后画面变形');
+}
+
 const scenes = {
+  phone: fingers,
+  phoneside: fingers,
   async ground(t) {
     await t.page.mouse.click(620, 560); await t.go(6); await t.shot('fountain');
     t.ok((await t.info()).items[0] === 'burning', '喷泉应在燃烧');
@@ -249,7 +307,7 @@ if (process.argv.includes('--perf')) {
 } else {
   const only = process.argv.slice(2), queue = Object.entries(scenes).reverse().filter(([n]) => !only.length || only.includes(n));
   const one = async ([name, run]) => {
-    const t = await open(name);
+    const t = await open(name, '', name.startsWith('phone') ? phone(name === 'phone' ? [390, 760] : [760, 350]) : {});
     try { await run(t); } catch (e) { t.errors.push(String(e)); }
     if (t.errors.length) { failed = true; console.error(`✗ ${name}\n  ` + [...new Set(t.errors)].join('\n  ')); } else console.log(`✓ ${name}`);
     await t.page.context().close();

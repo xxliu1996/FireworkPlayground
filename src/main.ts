@@ -79,15 +79,20 @@ composer.addPass(ao);
 composer.addPass(new EffectPass(camera, bloom, new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), new VignetteEffect({ offset: 0.25, darkness: 0.55 })));
 
 // ───────── 画质
-const DPR = { high: 1.5, mid: 1.25, low: 0.8 };
-let level: keyof typeof DPR = 'high', slow = 0, avg = 1 / 60;
+// 手机屏幕小、像素密，同样的倍率会糊，所以单独一套；同时少做一道环境阴影
+const handheld = matchMedia('(hover: none) and (pointer: coarse)').matches;
+const DPR = handheld ? { high: 2, mid: 1.6, low: 1.1 } : { high: 1.5, mid: 1.25, low: 0.8 };
+let level: keyof typeof DPR = handheld ? 'mid' : 'high', slow = 0, avg = 1 / 60;
+const WIDE = Math.tan(THREE.MathUtils.degToRad(25));
 function resize() {
   const w = innerWidth, h = innerHeight;
   camera.aspect = w / h;
+  // 竖屏时保证左右至少看得见 50 度，不然院子只剩一条缝
+  camera.fov = Math.min(84, Math.max(62, THREE.MathUtils.radToDeg(2 * Math.atan(WIDE / camera.aspect))));
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(devicePixelRatio, DPR[level]));
   composer.setSize(w, h);
-  ao.enabled = level !== 'low';
+  ao.enabled = handheld ? level === 'high' : level !== 'low';
   composer.multisampling = level === 'high' ? 2 : 0;
 }
 function applySettings(s: Settings, muted = false) {
@@ -142,7 +147,11 @@ scene.add(ring, aim);
 
 const settings = loadSettings();
 const hud = new Hud(settings, {
-  select() { cancelLookUp(); dropSparkler(); charge = -1; },
+  select(e) {
+    cancelLookUp(); dropSparkler(); charge = -1;
+    $('tilt-box').hidden = e.mode !== 'insert'; $<HTMLInputElement>('tilt').value = String(tilt);
+    if (e.mode === 'hang') facePole(); else if (turned) { turned = false; if (!visiting) goalYaw = 0; }
+  },
   sweep, igniteAll, closer: (away) => { if (away) stepBack(); else visit(); },
   photo() { wantPhoto = true; },
   change: applySettings,
@@ -188,7 +197,7 @@ function add(e: Entry, x: number, y: number, z: number) {
   redrawShadows();
   if (settings.quickFire) it.ignite();
   else if (hud.coaching) hud.hint('');
-  else hud.hint('按住它，走过去拿香点着；或按 F 全部点燃', 7);
+  else hud.hint('按住它，走过去拿香点着；或点“全部点燃”', 7);
   return it;
 }
 
@@ -223,6 +232,14 @@ function stepBack() {
   visiting = undefined;
   goal.copy(HOME); goalYaw = Math.round(look.yaw / (Math.PI * 2)) * Math.PI * 2;
   look.home = 0.02; look.auto = true;
+}
+/** 画面窄的时候竹竿在视野外，选了鞭炮就转过去 */
+let turned = false;
+function facePole() {
+  const p = HOOKS.reduce((a, h) => a.add(h), new THREE.Vector3()).divideScalar(HOOKS.length), v = p.clone().setY(1.6).project(camera);
+  if (v.z < 1 && Math.abs(v.x) < 0.75) return;
+  const a = Math.atan2(goal.x - p.x, goal.z - p.z) - look.yaw;
+  goalYaw = look.yaw + Math.atan2(Math.sin(a), Math.cos(a)); turned = true;
 }
 /** 滚轮：朝鼠标指的地方走近，或者往原位退 */
 function dolly(delta: number) {
@@ -329,10 +346,31 @@ function updateLook(dt: number) {
   Object.assign(audio.listener, camera.position, { rightX: Math.cos(look.yaw), rightZ: -Math.sin(look.yaw) });
 }
 
-// ───────── 鼠标
+// ───────── 鼠标和手指
 const mouse = new THREE.Vector2(0, -0.3), caster = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-let down: { x: number; y: number; moved: boolean; button: number } | undefined;
-let over = false;
+let down: { x: number; y: number; lx: number; ly: number; moved: boolean; button: number } | undefined;
+let over = false, touching = handheld;
+const fingers = new Map<number, { x: number; y: number }>();
+document.body.classList.toggle('touch', handheld);
+addEventListener('pointerdown', (e) => { touching = e.pointerType === 'touch'; document.body.classList.toggle('touch', touching); audio.suspend(false); }, true);
+addEventListener('pointerup', () => audio.suspend(false), true); // iPhone 只认手指抬起，来电话之后靠它恢复声音
+/** 第二根手指按下来：放掉手上正做的事，改成走动和转头 */
+function letGo() {
+  down = undefined; charge = -1; dropSparkler();
+  if (lighter.target) leaveFuse();
+}
+function twoFingers(id: number, x: number, y: number) {
+  const [a, b] = [...fingers.values()] as [{ x: number; y: number }, { x: number; y: number }], me = fingers.get(id)!;
+  const gap = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+  me.x = x; me.y = y;
+  const nx = (a.x + b.x) / 2, ny = (a.y + b.y) / 2, k = follow();
+  turn((nx - mx) * k, (ny - my) * k);
+  mouse.set((nx / innerWidth) * 2 - 1, 1 - (ny / innerHeight) * 2);
+  const d = Math.hypot(a.x - b.x, a.y - b.y) - gap;
+  if (d) dolly(-d * 5);
+}
+/** 手指划过一个像素，画面正好跟着走一个像素 */
+const follow = () => THREE.MathUtils.degToRad(camera.fov) / innerHeight;
 const ray = () => { caster.setFromCamera(mouse, camera); return caster.ray; };
 const groundPoint = () => ray().intersectPlane(plane, new THREE.Vector3());
 
@@ -354,9 +392,16 @@ function nearestHook(): number {
   });
   return best;
 }
+/** 指着的是哪一个；手指比鼠标粗，放宽一些，挑最近的 */
 function pickItem(idle: boolean): Firework | undefined {
-  const r = ray(), c = new THREE.Vector3();
-  return items.find((i) => (i.state === 'idle') === idle && r.distanceToPoint(i.group.getWorldPosition(c).add(new THREE.Vector3(0, i.group.position.y > 1 ? -1.1 : 0.25, 0))) < (i.group.position.y > 1 ? 0.6 : 0.32));
+  const r = ray(), c = new THREE.Vector3(), fat = touching ? 1.5 : 1;
+  let best: Firework | undefined, near = 1;
+  for (const i of items) {
+    if ((i.state === 'idle') !== idle) continue;
+    const high = i.group.position.y > 1, d = r.distanceToPoint(i.group.getWorldPosition(c).add(new THREE.Vector3(0, high ? -1.1 : 0.25, 0))) / ((high ? 0.6 : 0.32) * fat);
+    if (d < near) { near = d; best = i; }
+  }
+  return best;
 }
 function pickDog() { const d = life!.dog; return ray().distanceToPoint(d.position.clone().setY(d.position.y + 0.4)) < 0.42; }
 function click() {
@@ -403,11 +448,18 @@ function dropSparkler() { sparkler?.dispose(); sparkler = undefined; }
 const setMouse = (e: PointerEvent) => mouse.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
-  if (!playing || down) return;
+  if (!playing) return;
+  if (touching && hud.bare) { hud.toggleBare(false); return; }
+  if (e.pointerType === 'touch') {
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 2) { canvas.setPointerCapture(e.pointerId); letGo(); return; }
+    if (fingers.size > 2) return;
+  }
+  if (down) return;
   canvas.setPointerCapture(e.pointerId);
   hud.toggleLibrary(false);
   setMouse(e);
-  down = { x: e.clientX, y: e.clientY, moved: false, button: e.button };
+  down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, button: e.button };
   if (e.button !== 0) return;
   if (hud.current.mode === 'hold') {
     dropSparkler();
@@ -418,16 +470,23 @@ canvas.addEventListener('pointerdown', (e) => {
   else { const it = pickItem(true); if (it) goLight(it); }
 });
 canvas.addEventListener('pointermove', (e) => {
-  over = true;
   if (!playing) return;
+  if (fingers.size > 1) { if (fingers.size === 2 && fingers.has(e.pointerId)) twoFingers(e.pointerId, e.clientX, e.clientY); return; }
+  const f = fingers.get(e.pointerId);
+  if (f) { f.x = e.clientX; f.y = e.clientY; }
+  over = true;
   setMouse(e);
   if (!down) return;
-  if (lighter.target) { lighter.nudge(e.movementX, e.movementY, camera); return; }
+  const dx = e.clientX - down.lx, dy = e.clientY - down.ly; // Safari 的触摸事件没有 movementX
+  down.lx = e.clientX; down.ly = e.clientY;
+  if (lighter.target) { lighter.nudge(dx, dy, camera); return; }
   const looking = down.button !== 0 || !['hold', 'throw'].includes(hud.current.mode);
-  if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
-  if (looking && down.moved) turn(e.movementX * 0.0026, e.movementY * 0.0026);
+  if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > (touching ? 10 : 5)) down.moved = true;
+  if (looking && down.moved) { const k = touching ? follow() : 0.0026; turn(dx * k, dy * k); }
 });
 function release(e: PointerEvent) {
+  fingers.delete(e.pointerId);
+  if (e.pointerType === 'touch') over = false; // 手指抬起来就没有“指着哪”了
   if (!down || e.button !== down.button && e.type === 'pointerup') return;
   const d = down;
   down = undefined;
@@ -443,8 +502,9 @@ canvas.addEventListener('pointerleave', () => { over = false; });
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   if (hud.current.mode !== 'insert') dolly(e.deltaY);
-  else tilt = Math.max(-0.5, Math.min(0.9, tilt + Math.sign(e.deltaY) * -0.04));
+  else { tilt = Math.max(-0.5, Math.min(0.9, tilt + Math.sign(e.deltaY) * -0.04)); $<HTMLInputElement>('tilt').value = String(tilt); }
 }, { passive: false });
+$('tilt').oninput = () => { tilt = +$<HTMLInputElement>('tilt').value; };
 addEventListener('keydown', (e) => {
   if (!playing || hud.sheetOpen || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return;
   held.add(e.code);
@@ -463,6 +523,14 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => held.delete(e.code));
 addEventListener('blur', () => held.clear());
 addEventListener('resize', resize);
+addEventListener('orientationchange', () => setTimeout(resize, 350)); // iPhone 转屏后要过一会儿尺寸才对
+// 手机切走太久或内存不够，显卡画面会被收走：降一档重新进来，再不行就说清楚
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  if (sessionStorage.getItem('lost')) { $('intro').hidden = false; $('intro').classList.remove('gone'); start.textContent = '画面断了，点这里重来'; start.onclick = () => location.reload(); return; }
+  sessionStorage.setItem('lost', '1');
+  settings.quality = 'low'; hud.save(); location.reload();
+});
 document.addEventListener('visibilitychange', () => audio.suspend(document.hidden));
 
 function updateGuides() {
@@ -515,7 +583,8 @@ function updateLife(dt: number) {
   if (!bubbleAt || bubbleLeft <= 0) { b.hidden = true; return; }
   at.copy(bubbleAt).project(camera);
   b.hidden = at.z > 1 || Math.abs(at.x) > 0.95 || Math.abs(at.y) > 0.95;
-  b.style.translate = `calc(${((at.x + 1) / 2) * innerWidth}px - 50%) calc(${((1 - at.y) / 2) * innerHeight}px - 100% - 8px)`;
+  const half = b.offsetWidth / 2 + 8;
+  b.style.translate = `calc(${Math.max(half, Math.min(innerWidth - half, ((at.x + 1) / 2) * innerWidth))}px - 50%) calc(${((1 - at.y) / 2) * innerHeight}px - 100% - 8px)`;
 }
 
 // ───────── 主循环

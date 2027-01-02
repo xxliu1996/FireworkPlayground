@@ -17,9 +17,9 @@ export interface Entry {
 }
 
 export const CATALOG: Entry[] = [
-  { id: 'sparkler', name: '仙女棒', kind: '手持', mode: 'hold', verb: '挥舞', about: '细铁丝裹着药粉，烧起来像一团金色松针，拿在手里不炸不响。', hint: '按住鼠标点燃，晃一晃，可以在空中写字' },
+  { id: 'sparkler', name: '仙女棒', kind: '手持', mode: 'hold', verb: '挥舞', about: '细铁丝裹着药粉，烧起来像一团金色松针，拿在手里不炸不响。', hint: '按住就点着，晃一晃，可以在空中写字' },
   { id: 'snapper', name: '摔炮', kind: '响炮', mode: 'throw', verb: '投掷', about: '白纸拧成的小包，不用点火，摔在地上就“啪”一声。', hint: '对准地面点一下就扔；按久一点扔得更远' },
-  { id: 'rocket', name: '窜天猴', kind: '升空', mode: 'insert', verb: '插放', about: '绑着竹签的小火箭，带哨口，尖叫着蹿上天再炸开。', hint: '点一下雪地插上去，滚轮可以调角度', create: (w) => new Rocket(w) },
+  { id: 'rocket', name: '窜天猴', kind: '升空', mode: 'insert', verb: '插放', about: '绑着竹签的小火箭，带哨口，尖叫着蹿上天再炸开。', hint: '点一下雪地插上去，拖“角度”可以让它斜着飞', create: (w) => new Rocket(w) },
   { id: 'fountain', name: '银色喷泉', kind: '地面', near: [2.3, 1.2, 0.8], mode: 'place', verb: '摆放', about: '锥形纸筒，喷出两三米高的银色火树，落地还会弹起火星。', hint: '点一下地面放下，多摆几个会互相点燃', create: (w) => new Fountain(w) },
   { id: 'crackers', name: '大地红', kind: '响炮', near: [2, 1.45, -1.1], mode: 'hang', verb: '悬挂', about: '两百多颗小红炮编成一挂，从下往上炸，满地红纸图个吉利。', hint: '点一下右边的竹竿，把鞭炮挂上去', create: (w) => new Firecrackers(w) },
   { id: 'cake', name: '组合礼花', kind: '升空', r: 0.42, mode: 'place', verb: '摆放', about: '十六发一盒，一根引线连着放，最后几发一起上天。', hint: '点一下地面放下，然后抬头看天', create: (w) => new Cake(w) },

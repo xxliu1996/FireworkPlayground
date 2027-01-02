@@ -130,7 +130,7 @@ h1 { margin: 0; font: 700 clamp(48px, 8vw, 104px)/1.1 "Kaiti SC", "STKaiti", "Ka
 label.note { display: flex; gap: 10px; align-items: center; margin-top: 16px; cursor: pointer; font-weight: 600; }
 label.note span { font-weight: 400; opacity: .8; }
 .dim { opacity: .65; }
-@media (max-width: 900px) { #bar button, #open-library { width: 62px; } #dock kbd { display: none; } .row { flex-wrap: wrap; justify-content: center; } #dock { order: -1; } }
+@media (max-width: 900px) { #bar button, #open-library { width: 62px; } #dock kbd { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 #bar button span { white-space: nowrap; }
 #bar button span.long { font-size: 11.5px; letter-spacing: -.3px; }
@@ -199,13 +199,106 @@ ol.steps h4::before { content: counter(n) ". "; }
 /* 藏起界面 */
 .bare #hud, .bare #bubble { display: none !important; }
 #bare-tip { position: fixed; left: 50%; bottom: 28px; margin: 0; translate: -50%; padding: 9px 16px; border-radius: 18px; background: var(--night); font-size: 14px; pointer-events: none; }
-@media (max-width: 820px) {
-  #sheet[open] { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  #sheet > nav { flex-direction: row; overflow-x: auto; padding: 12px 60px 12px 12px; } #sheet h2, #sheet hr { display: none; } #sheet nav button { white-space: nowrap; }
-  #sheet .steps, .keys { grid-template-columns: 1fr; } #sheet > section { padding: 20px; }
-  #sheet .steps li { display: grid; grid-template-columns: 150px 1fr; column-gap: 16px; align-content: start; } .steps img { grid-row: 1 / 3; margin: 0; }
-  #library { padding-right: 20px; bottom: 212px; } #library-grid { height: calc(100vh - 430px); } #card.docked { display: none; }
+
+/* 电脑和手机说法不同，只显示用得上的那一种 */
+body:not(.touch) .t, .touch .m { display: none !important; }
+.touch #dock kbd, .touch #closer kbd { display: none; }
+html, body { overscroll-behavior: none; }
+body { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+#view, #hud, #intro { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+#shot img { -webkit-touch-callout: default; pointer-events: auto; }
+button, label { touch-action: manipulation; }
+#tilt-box { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 16px; border-radius: 19px; background: var(--night); font-size: 14px; pointer-events: auto; }
+#tilt { width: 130px; accent-color: var(--gold); }
+#library-close { width: 40px; height: 40px; margin: -6px -8px -6px 0; border: 0; border-radius: 6px; background: none; font-size: 27px; line-height: 1; cursor: pointer; }
+#library-close:hover { background: rgba(255, 220, 150, .14); }
+#card-go { display: none; }
+@media (hover: none) { #bar button:hover canvas, .tile .use:hover canvas { transform: none; } #bar button:hover:not([aria-checked=true]), #open-library:hover { background: none; } }
+
+/* ───────── 窄一点的窗口和手机 */
+@media (max-width: 820px) and (min-height: 501px) {
+  #sheet { width: calc(100vw - 20px); max-width: none; height: min(680px, calc(100dvh - 20px)); }
+  #sheet[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  #sheet > nav { flex-direction: row; overflow-x: auto; margin-right: 56px; padding: 10px 4px 10px 10px; background: none; scrollbar-width: none; }
+  #sheet h2, #sheet hr { display: none; }
+  #sheet nav button { flex: none; white-space: nowrap; }
+  #sheet-close { top: 10px; right: 10px; width: 44px; height: 44px; }
+  #sheet > section { padding: 20px; background: rgba(40, 4, 8, .28); }
+  #sheet .steps, .keys { grid-template-columns: minmax(0, 1fr); }
+  #sheet .steps li { display: grid; grid-template-columns: 132px minmax(0, 1fr); column-gap: 14px; align-content: start; }
+  .steps img { grid-row: 1 / 3; margin: 0; }
+  .ways li { grid-template-columns: 72px minmax(0, 1fr); gap: 14px; padding: 10px 0; } .ways canvas + canvas { display: none; }
+  .set { flex-wrap: wrap; gap: 10px 16px; padding: 14px 0; }
+  .set > label, .set > span { white-space: nowrap; }
   #coach li:not(.now, .skip) { display: none; }
 }
-@media (max-height: 740px) { #card.docked #stage { height: 200px; } }
-@media (max-width: 900px) { .side { min-height: 62px; } }
+@media (max-width: 820px) and (min-height: 501px) {
+  #hud { padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)); }
+  .bottom { gap: 8px; }
+  .row { display: grid; grid-template: "sweep . ignite" auto "dock dock dock" auto / auto 1fr auto; gap: 8px; width: 100%; max-width: 680px; }
+  #sweep { grid-area: sweep; } #ignite-all { grid-area: ignite; } #dock { grid-area: dock; min-width: 0; }
+  .side { min-width: 70px; min-height: 60px; padding: 6px 8px; gap: 4px; border-radius: 16px; } .side svg { width: 26px; height: 26px; }
+  #bar { flex: 1; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; -webkit-mask: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask: linear-gradient(90deg, #000 calc(100% - 22px), transparent); }
+  #bar button { flex: none; } #bar::after { content: ''; flex: none; width: 14px; }
+  #open-library { flex: none; }
+  #hint { text-align: center; } .say { flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+  #library { inset: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)); transform: none; display: flex; flex-direction: column; width: auto; padding: 14px 12px 196px; }
+  #library header { gap: 8px 10px; } #library-close { order: 1; margin-left: auto; } #library-tabs { order: 2; flex-basis: 100%; justify-content: space-between; } #library-count { margin: 0; }
+  #library-tabs button { padding: 8px 9px; white-space: nowrap; }
+  #library-grid { flex: 1; height: auto; min-height: 0; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+  #library > p { display: none; }
+  .tile .pin { width: 26px; height: 26px; font-size: 16px; } .tile .pin::before { inset: -8px; }
+  #card.docked { position: fixed; left: 20px !important; right: 20px; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 12px) !important; width: auto; height: 172px; display: grid; grid-template-columns: 138px minmax(0, 1fr); gap: 14px; }
+  #card.docked #stage { width: 138px; height: 172px; }
+  #card.docked .info { display: flex; flex-direction: column; padding: 0; } #card.docked .info p { font-size: 13.5px; line-height: 1.5; } #card.docked #card-hint { display: none; }
+  #card.docked .info b { display: none; }
+  #shot { top: calc(max(10px, env(safe-area-inset-top)) + 74px); right: 14px; width: 230px; }
+  label.note { flex-wrap: wrap; justify-content: center; } label.note span { flex-basis: 100%; }
+}
+/* 横着拿的手机：菜单竖在左手边，动作在右手边，中间留给烟花 */
+@media (max-height: 500px) {
+  #hud { padding: 8px max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+  .top { padding: 3px; gap: 0; }
+  .top button { min-width: 46px; min-height: 42px; place-content: center; padding: 0; } .top span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .bottom { margin: auto 168px 0 92px; gap: 6px; }
+  .row { display: contents; }
+  #dock { position: absolute; left: max(10px, env(safe-area-inset-left)); top: 8px; bottom: 8px; flex-direction: column; width: 78px; padding: 5px; border-radius: 16px; }
+  #bar { flex: 1; min-height: 0; flex-direction: column; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; touch-action: pan-y; -webkit-mask: linear-gradient(#000 calc(100% - 18px), transparent); mask: linear-gradient(#000 calc(100% - 18px), transparent); }
+  #bar::after { content: ''; flex: none; height: 12px; }
+  #bar button, #open-library { flex: none; width: 68px; padding: 3px 0 6px; font-size: 12px; } #bar canvas { width: 46px; height: 46px; }
+  #open-library { gap: 2px; padding-top: 6px; } #open-library svg { width: 26px; height: 26px; margin: 0; } #open-library::before { inset: -2px 10px auto; width: auto; height: 1px; }
+  #dock kbd { display: none; }
+  .side { position: absolute; bottom: max(10px, env(safe-area-inset-bottom)); width: 70px; min-width: 0; height: 62px; padding: 0; gap: 3px; border-radius: 16px; font-size: 12px; } .side svg { width: 25px; height: 25px; }
+  #ignite-all { right: max(10px, env(safe-area-inset-right)); } #sweep { right: calc(max(10px, env(safe-area-inset-right)) + 78px); }
+  #coach { padding: 4px; font-size: 14px; } #coach li:not(.now, .skip) { display: none; }
+  #hint { font-size: 14px; text-align: center; } .say { justify-content: center; gap: 8px; }
+
+  #library { inset: 8px max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left)); transform: none; display: flex; flex-direction: column; width: auto; padding: 10px 262px 10px 14px; }
+  #library h2 { font-size: 22px; } #library header { gap: 4px 10px; flex-wrap: nowrap; } #library-tabs button { padding: 7px 8px; white-space: nowrap; font-size: 13px; }
+  #library-count { display: none; } #library-close { margin: 0 0 0 auto; }
+  #library-grid { flex: 1; height: auto; min-height: 0; margin-top: 8px; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); } #library > p { display: none; }
+  .tile { height: 88px; } .tile canvas { width: 48px; height: 48px; margin-top: 2px; }
+  .tile .pin { width: 25px; height: 25px; } .tile .pin::before { inset: -8px; }
+  #card.docked { left: auto !important; right: calc(max(10px, env(safe-area-inset-right)) + 12px); top: 18px; bottom: 18px !important; width: 236px; display: flex; flex-direction: column; }
+  #card.docked #stage { flex: 1; min-height: 0; height: 0; } #card.docked .info { flex: none; padding-top: 8px; } #card.docked .info p { font-size: 13px; line-height: 1.45; } #card.docked #card-hint { display: none; } #card.docked h2 { font-size: 20px; margin-bottom: 2px; }
+  #card.docked .info b { display: none; }
+
+  #sheet { width: min(900px, calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right))); max-width: none; height: calc(100dvh - 16px); max-height: none; }
+  #sheet[open] { grid-template-columns: 124px minmax(0, 1fr); }
+  #sheet > nav { padding: 8px; overflow-y: auto; gap: 0; } #sheet h2, #sheet hr { display: none; }
+  #sheet nav button { flex: none; padding: 11px 12px; }
+  #sheet > section { padding: 14px 20px 20px; } #sheet h3 { margin-bottom: 12px; font-size: 23px; }
+  #sheet .steps { gap: 14px; } #sheet p, #sheet li { font-size: 14px; } .ways li { grid-template-columns: 84px minmax(0, 1fr); min-height: 70px; } .ways canvas + canvas { display: none; }
+  .set { min-height: 58px; } .keys { gap: 0 24px; }
+  #sheet-close { top: 6px; right: 6px; width: 44px; height: 44px; }
+
+  #shot { top: 62px; right: max(14px, env(safe-area-inset-right)); width: 210px; }
+  #intro { gap: 8px; } h1 { font-size: 52px; } .sub { margin-bottom: 6px; font-size: 16px; } #start, #intro-guide { min-height: 48px; } label.note { margin-top: 6px; } .note { font-size: 13px; }
+}
+@media (max-width: 820px), (max-height: 500px) {
+  #card-go { display: block; width: 100%; min-height: 42px; margin-top: auto; border: 0; border-radius: 8px; background: var(--gold); color: #4a0f0c; font-size: 16px; font-weight: 700; }
+  #card.docked .info p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; } #card.docked .info p#card-hint { display: none; }
+  #card-about { margin-bottom: 8px !important; }
+  #card.docked[hidden] { display: none; }
+}

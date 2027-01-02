@@ -77,6 +77,7 @@ export class Hud {
       this.changed(); this.pick('fountain');
     };
     $('reset-bar').onclick = () => { this.settings.bar = CATALOG.slice(0, SLOTS).map((e) => e.id); this.changed(); this.pick('fountain'); $('reset-bar').textContent = '已经恢复了'; setTimeout(() => { $('reset-bar').textContent = '下方菜单恢复原样'; }, 1800); };
+    $('library-close').onclick = $('card-go').onclick = () => this.toggleLibrary(false);
     $('coach-skip').onclick = () => { this.learned(); $('coach-skip').blur(); };
     const full = $('full');
     full.hidden = !document.fullscreenEnabled;
@@ -84,8 +85,11 @@ export class Hud {
     document.addEventListener('fullscreenchange', () => { full.setAttribute('aria-pressed', String(!!document.fullscreenElement)); full.lastElementChild!.textContent = document.fullscreenElement ? '退出' : '全屏'; });
     $('shot-save').onclick = () => {
       if (!this.shot) return;
+      const name = `烟花-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}.png`, file = new File([this.shot.blob], name, { type: 'image/png' });
+      // 手机浏览器大多存不了下载，交给系统的分享面板，里面有“存储图像”
+      if (document.body.classList.contains('touch') && navigator.canShare?.({ files: [file] })) { navigator.share({ files: [file] }).then(() => this.closeShot(0), () => this.closeShot(8000)); return; }
       const a = document.createElement('a');
-      a.href = this.shot.url; a.download = `烟花-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}.png`; a.click();
+      a.href = this.shot.url; a.download = name; a.click();
       this.closeShot(3000); this.hint('照片已保存到下载文件夹');
     };
     $('shot-copy').onclick = () => {
@@ -103,6 +107,7 @@ export class Hud {
     for (const s of sheet.querySelectorAll<HTMLElement>('section')) { s.hidden = s.dataset.page !== page; if (!s.hidden) s.scrollTop = 0; }
     for (const b of sheet.querySelectorAll<HTMLElement>('nav button')) { if (b.dataset.page === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
     if (!sheet.open) { sheet.showModal(); sheet.querySelector<HTMLElement>('[aria-current]')!.focus(); }
+    sheet.querySelector('[aria-current]')!.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
   toggleMute() {
     this.muted = !this.muted;
@@ -141,7 +146,7 @@ export class Hud {
     $('coach-place').textContent = this.current.mode === 'hang' ? '点竹竿上的绿圆环，挂上去' : '点一下雪地，放下它';
     [...c.children].slice(0, 3).forEach((li, i) => { li.classList.toggle('now', i === step); li.classList.toggle('did', i < step); });
   }
-  learned() { if (this.settings.taught) return; this.settings.taught = true; this.changed(); this.hint('会了！想换别的，按 B 打开烟花库', 7); }
+  learned() { if (this.settings.taught) return; this.settings.taught = true; this.changed(); this.hint('会了！想换别的，点“烟花库”', 7); }
   /** 放过一种就盖个章 */
   mark(id: string) {
     const { seen } = this.settings;
@@ -168,7 +173,8 @@ export class Hud {
     b.onblur = () => { if (!b.matches(':hover')) this.closeCard(); };
   }
   private drawBar() {
-    $('bar').replaceChildren(...this.settings.bar.map((id, i) => {
+    const bar = $('bar'), left = bar.scrollLeft, top = bar.scrollTop;
+    bar.replaceChildren(...this.settings.bar.map((id, i) => {
       const e = find(id)!, b = document.createElement('button');
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', String(e === this.current));
@@ -179,6 +185,8 @@ export class Hud {
       this.wire(b, e);
       return b;
     }));
+    bar.scrollLeft = left; bar.scrollTop = top; // 手机上菜单能滑，别每次跳回开头
+    bar.querySelector('[aria-checked=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     this.paint();
     for (const t of document.querySelectorAll<HTMLElement>('.tile')) {
       const id = t.dataset.id!, on = this.settings.bar.includes(id), pin = t.querySelector<HTMLButtonElement>('.pin')!;
@@ -248,7 +256,7 @@ export class Hud {
       t.className = 'tile'; t.dataset.id = e.id;
       t.innerHTML = `<button class="use">${iconHtml(e.id)}<span>${e.name}</span></button><button class="pin"></button>`;
       const [use, pin] = t.children as unknown as [HTMLButtonElement, HTMLButtonElement];
-      use.onclick = () => this.pick(e.id);
+      use.onclick = () => { this.pick(e.id); this.openCard(e, use, 0); };
       pin.onclick = () => this.togglePin(e.id);
       this.wire(use, e);
       return t;
@@ -319,8 +327,9 @@ export class Hud {
     }, wait);
   }
 
+  save() { try { localStorage.setItem(KEY, JSON.stringify(this.settings)); } catch { /* 隐私模式下忽略 */ } }
   private changed() {
-    try { localStorage.setItem(KEY, JSON.stringify(this.settings)); } catch { /* 隐私模式下忽略 */ }
+    this.save();
     this.on.change(this.settings, this.muted);
   }
   hint(text: string, sec = 4) {
