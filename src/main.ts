@@ -170,6 +170,7 @@ function sweep() {
 function igniteAll() {
   const idle = items.filter((i) => i.state === 'idle');
   idle.forEach((it, i) => world.after(i * 0.12, () => it.ignite()));
+  if (idle.length) hud.learned();
   hud.hint(idle.length ? `点燃了 ${idle.length} 个，往后站站` : '还没有待点的烟花，先摆几个', 5);
 }
 function add(e: Entry, x: number, y: number, z: number) {
@@ -186,6 +187,7 @@ function add(e: Entry, x: number, y: number, z: number) {
   items.push(it); entries.set(it, e);
   redrawShadows();
   if (settings.quickFire) it.ignite();
+  else if (hud.coaching) hud.hint('');
   else hud.hint('按住它，走过去拿香点着；或按 F 全部点燃', 7);
   return it;
 }
@@ -243,7 +245,7 @@ function goLight(it: Firework) {
   keepInside(goal);
   face(f, goal);
   lighter.begin(it);
-  hud.hint('按住别松手…', 6);
+  hud.hint(hud.coaching ? '' : '按住别松手…', 6);
 }
 /** 从 from 看向 p */
 function face(p: THREE.Vector3, from: THREE.Vector3) {
@@ -259,9 +261,9 @@ function updateLight(dt: number) {
     it.mishap = luck.next(it instanceof Rocket);
     it.ignite(true);
     life!.dog.watch(it.fuseTip());
-    hud.hint('着了！松手快跑', 4);
+    if (!hud.coaching) hud.hint('着了！松手快跑', 4);
   }
-  if (lighter.lit && it.state === 'burning') { lighter.end(); lightFrom = undefined; hud.hint('胆子真大，站这么近！', 3); }
+  if (lighter.lit && it.state === 'burning') { lighter.end(); lightFrom = undefined; hud.learned(); hud.hint('胆子真大，站这么近！', 3); }
 }
 /** 松开鼠标：着了就往回跑，没着就退回原处 */
 function leaveFuse() {
@@ -271,7 +273,7 @@ function leaveFuse() {
   if (lit || it.state !== 'idle') {
     goal.copy(HOME); face(it.group.position.clone().setY(1.3), goal); look.home = 0.02;
     running = calm.matches ? 0 : 1.5;
-    hud.hint('');
+    hud.hint(''); hud.learned();
   } else {
     if (lightFrom) { goal.copy(lightFrom.p); look.home = lightFrom.home; goalYaw = lightFrom.yaw; } // 视角也转回去，烟花还在鼠标底下
     hud.hint('还没点着呢，按住久一点');
@@ -385,7 +387,7 @@ function toss(power: number) {
     const d = p.clone().sub(from), t = 0.35 + Math.hypot(d.x, d.z) * 0.055;
     v = new THREE.Vector3(d.x / t, d.y / t + 4.905 * t, d.z / t);
   } else v = r.direction.clone().multiplyScalar(7 + 13 * power).add(new THREE.Vector3(0, 1.8, 0));
-  const s = new Snapper(world, from, v);
+  const s = new Snapper(world, from, v); hud.mark('snapper');
   scene.add(s.mesh);
   snappers.push(s);
 }
@@ -403,13 +405,13 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
   if (!playing || down) return;
   canvas.setPointerCapture(e.pointerId);
-  hud.toggleSettings(false); hud.toggleLibrary(false);
+  hud.toggleLibrary(false);
   setMouse(e);
   down = { x: e.clientX, y: e.clientY, moved: false, button: e.button };
   if (e.button !== 0) return;
   if (hud.current.mode === 'hold') {
     dropSparkler();
-    sparkler = new Sparkler(world);
+    sparkler = new Sparkler(world); hud.mark('sparkler');
     scene.add(sparkler.group);
     moveSparkler();
   } else if (hud.current.mode === 'throw') { if (pickDog()) life!.dog.call(); else charge = 0; } // 不朝狗扔炮
@@ -444,15 +446,19 @@ canvas.addEventListener('wheel', (e) => {
   else tilt = Math.max(-0.5, Math.min(0.9, tilt + Math.sign(e.deltaY) * -0.04));
 }, { passive: false });
 addEventListener('keydown', (e) => {
-  if (!playing || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+  if (!playing || hud.sheetOpen || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return;
   held.add(e.code);
   if (e.repeat) return;
   if (/^Digit[1-8]$/.test(e.code)) hud.slot(Number(e.code.slice(5)) - 1);
   if (e.code === 'KeyB') hud.toggleLibrary();
+  if (e.code === 'KeyH') hud.openSheet('fire');
+  if (e.code === 'KeyP') wantPhoto = true;
+  if (e.code === 'KeyM') hud.toggleMute();
+  if (e.code === 'KeyU') hud.toggleBare();
   if (e.code === 'KeyF') igniteAll();
   if (e.code === 'KeyC') sweep();
   if (e.code === 'KeyV') { if (visiting) stepBack(); else visit(pickItem(false) ?? pickItem(true)); }
-  if (e.code === 'Escape') { hud.toggleSettings(false); hud.toggleLibrary(false); hud.closeCard(0); }
+  if (e.code === 'Escape') { hud.toggleLibrary(false); hud.closeCard(0); hud.toggleBare(false); }
 });
 addEventListener('keyup', (e) => held.delete(e.code));
 addEventListener('blur', () => held.clear());
@@ -485,12 +491,7 @@ function takePhoto() {
   wantPhoto = false;
   canvas.toBlob((b) => {
     if (!b) { hud.hint('照片没有保存成功，再试一次'); return; }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(b);
-    a.download = `烟花-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}.png`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    hud.hint('照片已保存到下载文件夹');
+    hud.showShot(b);
   }, 'image/png');
 }
 
@@ -500,10 +501,13 @@ let bubbleAt: THREE.Vector3 | undefined, bubbleLeft = 0;
 life.kid.onSay = (text, p) => { if (!playing) return; $('bubble').hidden = true; $('bubble').textContent = text; bubbleAt = p; bubbleLeft = 2.8; };
 life.snowman.onMoved = life.dog.onMoved = () => redrawShadows();
 function updateLife(dt: number) {
+  hud.setIdle(items.filter((i) => i.state === 'idle').length);
+  hud.coach(lighter.target ? (lighter.lit ? 2 : 1) : items.some((i) => i.state === 'idle') ? 1 : 0);
   life!.update(dt);
   for (const it of items) if (it.state === 'spent' && !finished.has(it)) { // 放完了，墙头叫好
     finished.add(it);
     const e = entries.get(it);
+    if (e) hud.mark(e.id);
     world.after(e?.kind === '升空' ? 2.6 : 0.8, () => life!.kid.applaud(e?.kind === '响炮'));
   }
   bubbleLeft -= dt;

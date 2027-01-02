@@ -3,16 +3,16 @@ import { Showcase } from './Showcase';
 
 /** 下方“随手放”的格数，对应数字键 1–8 */
 export const SLOTS = 8;
-export interface Settings { volume: number; quality: 'auto' | 'high' | 'mid' | 'low'; quickFire: boolean; reduceFlash: boolean; bar: string[] }
+export interface Settings { volume: number; quality: 'auto' | 'high' | 'mid' | 'low'; quickFire: boolean; reduceFlash: boolean; bar: string[]; /** 放过哪些 */ seen: string[]; /** 已经会点火了 */ taught: boolean }
 const KEY = 'firework-playground';
 const find = (id: string) => CATALOG.find((e) => e.id === id);
 export function loadSettings(): Settings {
-  const d: Settings = { volume: 0.8, quality: 'auto', quickFire: false, reduceFlash: matchMedia('(prefers-reduced-motion: reduce)').matches, bar: CATALOG.slice(0, SLOTS).map((e) => e.id) };
+  const d: Settings = { volume: 0.8, quality: 'auto', quickFire: false, reduceFlash: matchMedia('(prefers-reduced-motion: reduce)').matches, bar: CATALOG.slice(0, SLOTS).map((e) => e.id), seen: [], taught: false };
   try {
     const s: Settings = { ...d, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
     // 存档里可能有以后改名或删掉的烟花
     const bar = Array.isArray(s.bar) ? [...new Set(s.bar)].filter(find).slice(0, SLOTS) : [];
-    return { ...s, bar: bar.length ? bar : d.bar };
+    return { ...s, bar: bar.length ? bar : d.bar, seen: Array.isArray(s.seen) ? [...new Set(s.seen)].filter(find) : [] };
   } catch { return d; }
 }
 
@@ -30,6 +30,9 @@ export class Hud {
   private recent: string[] = [];
   private kind = '';
   private away = false;
+  private idle = 0;
+  private shot?: { url: string; blob: Blob };
+  private shotTimer = 0;
   current: Entry;
 
   constructor(readonly settings: Settings, private on: {
@@ -45,20 +48,116 @@ export class Hud {
     this.takeIcons();
     const act = (id: string, fn: () => void) => { $(id).onclick = () => { fn(); $(id).blur(); }; };
     act('sweep', on.sweep); act('ignite-all', on.igniteAll); act('photo', on.photo);
-    $('mute').onclick = () => {
-      this.muted = !this.muted;
-      $('mute').textContent = this.muted ? '声音：关' : '声音：开';
-      $('mute').setAttribute('aria-pressed', String(this.muted));
-      this.changed();
-    };
-    $('open-settings').onclick = () => this.toggleSettings();
-    const vol = $<HTMLInputElement>('volume'), q = $<HTMLSelectElement>('quality'),
+    act('mute', () => this.toggleMute());
+    act('open-settings', () => this.openSheet('settings')); act('open-guide', () => this.openSheet('fire')); act('intro-guide', () => this.openSheet('fire'));
+    this.wireSheet();
+    const vol = $<HTMLInputElement>('volume'), q = [...document.querySelectorAll<HTMLInputElement>('[name=quality]')],
       auto = $<HTMLInputElement>('quick-fire'), rf = $<HTMLInputElement>('reduce-flash'), rf0 = $<HTMLInputElement>('intro-flash');
-    vol.value = String(settings.volume); q.value = settings.quality; auto.checked = settings.quickFire; rf.checked = rf0.checked = settings.reduceFlash;
-    vol.oninput = () => { settings.volume = +vol.value; this.changed(); };
-    q.onchange = () => { settings.quality = q.value as Settings['quality']; this.changed(); };
+    const percent = () => { $('volume-now').textContent = `${Math.round(settings.volume * 100)}%`; };
+    vol.value = String(settings.volume); percent(); for (const r of q) r.checked = r.value === settings.quality; auto.checked = settings.quickFire; rf.checked = rf0.checked = settings.reduceFlash;
+    vol.oninput = () => { settings.volume = +vol.value; percent(); if (this.muted) this.toggleMute(); this.changed(); };
+    for (const r of q) r.onchange = () => { settings.quality = r.value as Settings['quality']; this.changed(); };
     auto.onchange = () => { settings.quickFire = auto.checked; this.changed(); };
     for (const c of [rf, rf0]) c.onchange = () => { settings.reduceFlash = rf.checked = rf0.checked = c.checked; this.changed(); };
+  }
+
+  // ───────── 大面板
+  private wireSheet() {
+    const sheet = $<HTMLDialogElement>('sheet');
+    for (const b of sheet.querySelectorAll<HTMLButtonElement>('nav button')) b.onclick = () => this.openSheet(b.dataset.page!);
+    $('sheet-close').onclick = () => sheet.close();
+    sheet.onclick = (e) => { // 点面板外面也算关
+      const r = sheet.getBoundingClientRect();
+      if (e.target === sheet && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) sheet.close();
+    };
+    for (const i of sheet.querySelectorAll<HTMLElement>('[data-icons]')) i.innerHTML = i.dataset.icons!.split(' ').map(iconHtml).join('');
+    $('hide-ui').onclick = () => { sheet.close(); this.toggleBare(true); };
+    $('again').onclick = () => {
+      sheet.close(); this.settings.taught = false; this.settings.quickFire = false; $<HTMLInputElement>('quick-fire').checked = false;
+      this.changed(); this.pick('fountain');
+    };
+    $('reset-bar').onclick = () => { this.settings.bar = CATALOG.slice(0, SLOTS).map((e) => e.id); this.changed(); this.pick('fountain'); $('reset-bar').textContent = '已经恢复了'; setTimeout(() => { $('reset-bar').textContent = '下方菜单恢复原样'; }, 1800); };
+    $('coach-skip').onclick = () => { this.learned(); $('coach-skip').blur(); };
+    const full = $('full');
+    full.hidden = !document.fullscreenEnabled;
+    full.onclick = () => { full.blur(); void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => this.hint('这个浏览器不让全屏')); };
+    document.addEventListener('fullscreenchange', () => { full.setAttribute('aria-pressed', String(!!document.fullscreenElement)); full.lastElementChild!.textContent = document.fullscreenElement ? '退出' : '全屏'; });
+    $('shot-save').onclick = () => {
+      if (!this.shot) return;
+      const a = document.createElement('a');
+      a.href = this.shot.url; a.download = `烟花-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}.png`; a.click();
+      this.closeShot(3000); this.hint('照片已保存到下载文件夹');
+    };
+    $('shot-copy').onclick = () => {
+      if (!this.shot) return;
+      navigator.clipboard.write([new ClipboardItem({ 'image/png': this.shot.blob })]).then(() => { this.closeShot(0); this.hint('照片复制好了，去聊天窗口里粘贴'); }, () => this.hint('这个浏览器不让复制，试试“存到电脑”'));
+    };
+    $('shot-close').onclick = () => this.closeShot(0);
+    $('shot').onpointerenter = () => clearTimeout(this.shotTimer);
+    $('shot').onpointerleave = () => this.closeShot(5000);
+  }
+  get sheetOpen() { return $<HTMLDialogElement>('sheet').open; }
+  openSheet(page: string) {
+    const sheet = $<HTMLDialogElement>('sheet');
+    this.toggleLibrary(false); this.closeCard(0);
+    for (const s of sheet.querySelectorAll<HTMLElement>('section')) { s.hidden = s.dataset.page !== page; if (!s.hidden) s.scrollTop = 0; }
+    for (const b of sheet.querySelectorAll<HTMLElement>('nav button')) { if (b.dataset.page === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+    if (!sheet.open) { sheet.showModal(); sheet.querySelector<HTMLElement>('[aria-current]')!.focus(); }
+  }
+  toggleMute() {
+    this.muted = !this.muted;
+    $('mute').setAttribute('aria-pressed', String(this.muted));
+    $('mute').lastElementChild!.textContent = this.muted ? '静音' : '声音';
+    this.changed();
+  }
+  get bare() { return document.body.classList.contains('bare'); }
+  /** 藏起所有按钮，只看烟花 */
+  toggleBare(on = !this.bare) {
+    document.body.classList.toggle('bare', on);
+    $('bare-tip').hidden = !on;
+    if (on) { this.toggleLibrary(false); this.closeCard(0); setTimeout(() => { $('bare-tip').hidden = true; }, 3500); }
+  }
+  /** 拍好的照片先给看一眼，再决定存不存 */
+  showShot(blob: Blob) {
+    if (this.shot) URL.revokeObjectURL(this.shot.url);
+    this.shot = { blob, url: URL.createObjectURL(blob) };
+    $('shot').querySelector('img')!.src = this.shot.url;
+    $('shot').hidden = false;
+    this.closeShot(12000);
+  }
+  private closeShot(wait: number) {
+    clearTimeout(this.shotTimer);
+    this.shotTimer = window.setTimeout(() => { $('shot').hidden = true; if (this.shot) URL.revokeObjectURL(this.shot.url); this.shot = undefined; }, wait);
+  }
+
+  // ───────── 教点火
+  get coaching() { return !this.settings.taught && !this.settings.quickFire && ['place', 'insert', 'hang'].includes(this.current.mode); }
+  /** 走到第几步了：0 放下，1 按住，2 松手 */
+  coach(step: number) {
+    const c = $('coach');
+    c.hidden = !this.coaching;
+    if (c.hidden || c.dataset.step === `${step}${this.current.mode}`) return;
+    c.dataset.step = `${step}${this.current.mode}`;
+    $('coach-place').textContent = this.current.mode === 'hang' ? '点竹竿上的绿圆环，挂上去' : '点一下雪地，放下它';
+    [...c.children].slice(0, 3).forEach((li, i) => { li.classList.toggle('now', i === step); li.classList.toggle('did', i < step); });
+  }
+  learned() { if (this.settings.taught) return; this.settings.taught = true; this.changed(); this.hint('会了！想换别的，按 B 打开烟花库', 7); }
+  /** 放过一种就盖个章 */
+  mark(id: string) {
+    const { seen } = this.settings;
+    if (seen.includes(id)) return;
+    seen.push(id); this.changed(); this.stamp();
+    if (seen.length === CATALOG.length) this.hint(`${CATALOG.length} 种全放过了，这个年过得值！`, 9);
+  }
+  private stamp() {
+    const { seen, bar } = this.settings;
+    for (const t of document.querySelectorAll<HTMLElement>('.tile')) t.classList.toggle('seen', seen.includes(t.dataset.id!));
+    $('library-count').textContent = `放过 ${seen.length}/${CATALOG.length}　下方 ${bar.length}/${SLOTS}`;
+  }
+  /** 还有几个没点 */
+  setIdle(n: number) {
+    if (n === this.idle) return;
+    this.idle = n; $('idle-count').textContent = String(n); $('idle-count').hidden = !n;
   }
 
   // ───────── 下方菜单
@@ -89,7 +188,7 @@ export class Hud {
       pin.title = on ? '从下方移走' : '放到下方';
       pin.setAttribute('aria-label', `${pin.title}：${find(id)!.name}`);
     }
-    $('library-count').textContent = `下方 ${this.settings.bar.length}/${SLOTS} 格`;
+    this.stamp();
   }
   /** 按数字键选下方第 i 格 */
   slot(i: number) { const id = this.settings.bar[i]; if (id) this.pick(id); }
@@ -101,7 +200,8 @@ export class Hud {
     this.current = e;
     const out = this.settings.bar.includes(id) ? undefined : this.pin(id);
     this.drawBar();
-    this.hint(out ? `下方满了，换下了“${out}”。${e.hint}` : e.hint, 9);
+    if (out || !this.coaching) this.hint(out ? `下方满了，换下了“${out}”。${e.hint}` : e.hint, 9);
+    else this.hint('');
     this.on.select(e);
   }
   private pin(id: string): string | undefined {
@@ -166,7 +266,7 @@ export class Hud {
     if (open === this.libraryOpen) return;
     $('library').hidden = !open;
     $('open-library').setAttribute('aria-expanded', String(open));
-    if (open) { this.toggleSettings(false); this.openCard(this.current, $('open-library'), 0); } else this.closeCard(0);
+    if (open) { this.openCard(this.current, $('open-library'), 0); } else this.closeCard(0);
   }
 
   /** 把拍好的图标画到所有用得上的地方 */
@@ -204,8 +304,8 @@ export class Hud {
       $('card-about').textContent = e.about; $('card-hint').textContent = e.hint;
       const w = card.offsetWidth, x = r.left + r.width / 2;
       // 烟花库开着时停靠在它右边，否则悬在按钮上方
-      const left = Math.max(12, Math.min(innerWidth - w - 12, docked ? r.right + 12 : x - w / 2));
-      card.style.left = `${left}px`; card.style.bottom = `${innerHeight - (docked ? r.bottom : r.top - 16)}px`;
+      const left = Math.max(12, Math.min(innerWidth - w - 12, docked ? r.right - w - 20 : x - w / 2));
+      card.style.left = `${left}px`; card.style.bottom = `${innerHeight - (docked ? r.top + 16 + card.offsetHeight : r.top - 16)}px`;
       card.style.setProperty('--tip', `${x - left}px`);
       this.show!.show(e);
     }, wait);
@@ -219,11 +319,6 @@ export class Hud {
     }, wait);
   }
 
-  toggleSettings(open = $('settings').hidden) {
-    if (open) this.toggleLibrary(false);
-    $('settings').hidden = !open;
-    $('open-settings').setAttribute('aria-expanded', String(open));
-  }
   private changed() {
     try { localStorage.setItem(KEY, JSON.stringify(this.settings)); } catch { /* 隐私模式下忽略 */ }
     this.on.change(this.settings, this.muted);

@@ -39,7 +39,8 @@ const scenes = {
     await t.page.keyboard.press('2'); await t.page.mouse.click(860, 600); await t.go(0.72); await t.shot('snapper');
     await t.go(16); t.ok((await t.info()).items[0] === 'spent', '喷泉应燃尽');
     await t.page.keyboard.press('KeyC'); t.ok((await t.info()).items.length === 0, '扫地后应清空');
-    const [dl] = await Promise.all([t.page.waitForEvent('download'), t.page.click('#photo')]);
+    await t.page.click('#photo'); await t.go(0.1); await t.page.waitForSelector('#shot'); await t.shot('photo');
+    const [dl] = await Promise.all([t.page.waitForEvent('download'), t.page.click('#shot-save')]);
     t.ok(dl.suggestedFilename().endsWith('.png'), '应下载照片');
   },
   async hand(t) {
@@ -67,7 +68,7 @@ const scenes = {
   },
   async menu(t) {
     // 图标都拍好了，不是空白。这里只看菜单，院子用低画质省显卡
-    await t.page.evaluate(() => { const q = document.getElementById('quality'); q.value = 'low'; q.dispatchEvent(new Event('change')); });
+    await t.page.evaluate(() => { document.querySelector('[name=quality][value=low]').click(); });
     await t.page.waitForFunction(() => [...document.querySelectorAll('#bar canvas')].every((c) => c.width === 144), null, { timeout: 15000 });
     t.ok(await t.page.evaluate(() => [...document.querySelectorAll('#bar canvas')].every((c) => c.getContext('2d').getImageData(0, 0, 144, 144).data.filter((v, i) => i % 4 === 3 && v > 200).length > 300)), '图标不应是空白');
     const seen = () => t.page.evaluate(() => document.getElementById('card').hidden ? '' : document.getElementById('card-name').textContent);
@@ -117,7 +118,7 @@ const scenes = {
     await t.go(10); t.ok((await t.info()).items[0] === 'spent', '祥云应放完');
   },
   async library(t) {
-    await t.page.evaluate(() => { const q = document.getElementById('quality'); q.value = 'low'; q.dispatchEvent(new Event('change')); });
+    await t.page.evaluate(() => { document.querySelector('[name=quality][value=low]').click(); });
     const bar = () => t.page.$$eval('#bar button', (b) => b.map((x) => x.dataset.id));
     const checked = () => t.page.$eval('#bar [aria-checked=true]', (b) => b.dataset.id);
     const before = await bar(); t.ok(before.length === 8, '下方应有 8 格');
@@ -128,7 +129,7 @@ const scenes = {
     await t.page.click('.tile[data-id=rocket] .pin'); now = await bar(); t.ok(now.length === 7 && !now.includes('rocket'), '✓ 应能移走：' + now);
     await t.page.click('.tile[data-id=dog] .pin'); now = await bar(); t.ok(now.length === 8 && now[7] === 'dog', '+ 应放到空格：' + now);
     await t.page.click('#library-tabs button:has-text("趣味")'); t.ok(await t.page.locator('.tile:visible').count() === 2, '分类应生效'); await t.page.waitForTimeout(300); await t.shot('kind');
-    await t.page.mouse.click(720, 90); t.ok(await t.page.isHidden('#library'), '点外面应收起');
+    await t.page.mouse.click(90, 300); t.ok(await t.page.isHidden('#library'), '点外面应收起');
     await t.page.reload(); await t.page.click('#start:enabled'); await t.page.waitForSelector('#intro', { state: 'hidden' });
     t.ok((await bar()).join() === now.join(), '刷新后应记住：' + await bar());
   },
@@ -136,8 +137,10 @@ const scenes = {
     await t.hold();
     const st = () => t.page.evaluate(() => window.__fp.items.at(-1).state), z = () => t.page.evaluate(() => window.__fp.camera.position.z);
     const press = async (x, y) => { await t.page.mouse.move(x, y); await t.page.mouse.down(); };
+    const step = () => t.page.evaluate(() => { const c = document.getElementById('coach'); return c.hidden ? -1 : [...c.children].findIndex((x) => x.classList.contains('now')); });
+    t.ok(await step() === 0, '第一次应教怎么放'); await t.shot('coach');
     // 放下不会自己着；按一下就松也不着，人退回原处
-    await t.pick('fountain'); await t.page.mouse.click(620, 560); await t.go(2); t.ok(await st() === 'idle', '放下后应等着点');
+    await t.pick('fountain'); await t.page.mouse.click(620, 560); await t.go(2); t.ok(await st() === 'idle', '放下后应等着点'); t.ok(await step() === 1 && await t.page.textContent('#idle-count') === '1', '应教按住点');
     await press(620, 550); await t.go(0.4); await t.page.mouse.up(); await t.go(2); t.ok(await st() === 'idle' && await z() > 5.8, '松早了应没点着并退回');
     // 各种形状都够得着引线
     let n = 0;
@@ -146,8 +149,8 @@ const scenes = {
       // 跑回来后面朝上一个烟花，按它在画面里的实际位置去点
       const at = await t.page.evaluate(() => { const f = window.__fp, v = f.items.at(-1).group.position.clone(); v.y += v.y > 1 ? -1.1 : 0.2; v.project(f.camera); f.luck.n = 0; return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; });
       await press(...at); await t.go(1.75); await t.shot(id);
-      await t.go(1); t.ok(await st() === 'fuse', `${id} 应点着：${await st()}`);
-      await t.page.mouse.up(); await t.go(1.8); t.ok(await z() > 5.6, `${id} 点着后应跑回来：${await z()}`);
+      await t.go(1); t.ok(await st() === 'fuse', `${id} 应点着：${await st()}`); if (id === 'fountain') { t.ok(await step() === 2, '应教松手'); await t.shot('let-go'); }
+      await t.page.mouse.up(); await t.go(1.8); t.ok(await z() > 5.6, `${id} 点着后应跑回来：${await z()}`); t.ok(await step() === -1, '学会后不再教');
       if (id !== 'cake') await t.go(id === 'fountain' ? 1 : 16); else await t.go(20);
       await t.go(6); await t.page.keyboard.press('KeyC');
     }
@@ -165,11 +168,32 @@ const scenes = {
     await t.go(10); t.ok((await life()).dog === 'sit', '安静时狗应坐着');
     const d = await on(2.05, 0.35, -5.75); await t.page.mouse.click(...d); await t.go(3.2); await t.shot('trick'); t.ok((await life()).dog === 'trick', '点狗应表演'); await t.go(6);
     t.ok(await t.page.evaluate(async () => (await Promise.all([0, 1, 2].map((i) => fetch(`./assets/life/bark${i}.mp3`).then((r) => r.ok && r.arrayBuffer()).then((b) => new OfflineAudioContext(1, 1, 44100).decodeAudioData(b)).then((b) => b.duration > 0.4)))).every(Boolean)), '狗叫录音应能解码');
-    await t.page.click('#open-settings'); await t.shot('credits'); await t.page.keyboard.press('Escape');
+    
     await t.pick('crackers'); await t.page.mouse.click(1130, 330); await t.go(4.5); await t.shot('bang');
     t.ok((await life()).dog === 'down', '放鞭炮时狗应趴下');
     let low = 1; for (let i = 0; i < 30; i++) { await t.go(0.25); low = Math.min(low, (await life()).kid); } t.ok(low < 0.3, '最后那声大响小孩应缩下去：' + low);
     await t.go(3); await t.shot('cheer'); t.ok((await life()).kid > 0.8, '放完小孩应冒出来');
+  },
+  async panels(t) {
+    await t.hold();
+    const vis = (q) => t.page.isVisible(q), saved = () => t.page.evaluate(() => JSON.parse(localStorage.getItem('firework-playground')));
+    for (const p of ['fire', 'ways', 'yard', 'keys', 'about', 'settings']) {
+      if (p === 'fire') await t.page.keyboard.press('KeyH'); else await t.page.click(`#sheet nav [data-page=${p}]`);
+      t.ok(await vis(`#sheet section[data-page=${p}]`) && await t.page.locator('#sheet section:visible').count() === 1, `${p} 页应显示`);
+      const o = await t.page.evaluate(() => { const s = document.querySelector('#sheet section:not([hidden])'); return [s.scrollHeight - s.clientHeight, s.scrollWidth - s.clientWidth, [...s.querySelectorAll('img')].filter((i) => !i.naturalWidth).length]; });
+      t.ok(o.every((x) => x <= 0), `${p} 页应一屏放下、图片齐全：${o}`);
+      await t.page.waitForTimeout(260); await t.shot(p);
+    }
+    // 面板开着时按键不该漏到院子里
+    await t.page.keyboard.press('KeyB'); t.ok(!await vis('#library'), '面板开着时 B 不该生效');
+    await t.page.click('.seg label:has-text("低")'); await t.page.check('#reduce-flash'); let s = await saved(); t.ok(s.quality === 'low' && s.reduceFlash, '设置应存下来');
+    await t.page.mouse.click(40, 400); t.ok(!await vis('#sheet'), '点外面应关上');
+    await t.page.click('#open-settings'); await t.page.keyboard.press('Escape'); t.ok(!await vis('#sheet'), 'Esc 应关上');
+    await t.page.keyboard.press('KeyM'); t.ok(await t.page.textContent('#mute span') === '静音', 'M 应静音');
+    await t.page.keyboard.press('KeyU'); t.ok(!await vis('#hud'), 'U 应藏起界面'); await t.page.keyboard.press('KeyU'); t.ok(await vis('#hud'), '再按应叫回来');
+    // 放过的盖章
+    await t.page.mouse.click(620, 560); await t.go(30); s = await saved(); t.ok(s.seen.includes('fountain'), '放过应记下：' + s.seen);
+    await t.page.keyboard.press('KeyB'); t.ok(await t.page.locator('.tile.seen').count() === 1, '应有一个章'); await t.page.waitForTimeout(400); await t.shot('library');
   },
   async chain(t) {
     await t.hold(); // 机器忙时实时时间会让礼花在检查前就放完
@@ -213,7 +237,7 @@ if (process.argv.includes('--perf')) {
   const heavy = { clouds: 9, meteor: 9, ballet: 8.5, loulan: 9, zfan: 9, jellyfish: 6.5, goldentree: 10 }, which = process.argv.find((a) => a in heavy);
   if (which) { await t.pick(which); await t.page.mouse.click(720, 560); await t.hold(); await t.go(heavy[which]); } // 各自最满的时候
   for (const q of ['high', 'mid', 'low']) {
-    await t.page.evaluate((v) => { const s = document.getElementById('quality'); s.value = v; s.dispatchEvent(new Event('change')); }, q);
+    await t.page.evaluate((v) => { document.querySelector(`[name=quality][value=${v}]`).click(); }, q);
     const r = await t.page.evaluate(() => {
       const { advance, frame, renderer } = window.__fp, g = renderer.getContext(), px = new Uint8Array(4), f = [];
       for (let i = 0; i < 90; i++) { const a = performance.now(); advance(1 / 60); frame(1 / 60); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); f.push(performance.now() - a); }

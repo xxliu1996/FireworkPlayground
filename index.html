@@ -16,24 +16,21 @@
 
   <div id="bubble" aria-live="polite" hidden></div>
   <main id="hud" hidden>
-    <div class="top">
-      <button id="mute" class="chip" aria-pressed="false">声音：开</button>
-      <button id="photo" class="chip">拍照</button>
-      <button id="open-settings" class="chip" aria-expanded="false" aria-controls="settings">设置</button>
-    </div>
-    <section id="settings" class="panel" aria-label="设置" hidden>
-      <label>音量 <input id="volume" type="range" min="0" max="1" step="0.05"></label>
-      <label>画质
-        <select id="quality"><option value="auto">自动</option><option value="high">高</option><option value="mid">中</option><option value="low">低</option></select>
-      </label>
-      <label><input id="quick-fire" type="checkbox"> 放下就点火（不用拿香）</label>
-      <label><input id="reduce-flash" type="checkbox"> 减少闪光</label>
-      <p class="credits">模型（CC BY 4.0，有改动）：<a href="https://sketchfab.com/3d-models/animated-dog-shiba-inu-9abfce885a834399b2c3ccaed51cd474" target="_blank" rel="noopener">狗 · quander</a>、<a href="https://sketchfab.com/3d-models/toon-girl-character-972a7385a44f40179868adcad7055165" target="_blank" rel="noopener">小姑娘 · silentsheri</a>、<a href="https://sketchfab.com/3d-models/snowman-fbd3d69cdc8244aa9c6400ed77cbe1b5" target="_blank" rel="noopener">雪人 · Kaden Campbell</a></p>
-    </section>
-    <section id="library" aria-label="烟花库" hidden>
+    <nav class="top" aria-label="菜单">
+      <button id="open-guide" title="快捷键 H"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.500C10 5 7 4.500 4 4.800v13.400c3-.3 6 .2 8 1.800 2-1.600 5-2.100 8-1.800V4.800c-3-.3-6 .2-8 1.700zM12 6.500V20"/></svg><span>指南</span></button>
+      <button id="photo" title="快捷键 P"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13.200" r="3.400"/></svg><span>拍照</span></button>
+      <button id="mute" aria-pressed="false" title="快捷键 M"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="wave" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="cross" d="M16 9.500l5 5M21 9.500l-5 5"/></svg><span>声音</span></button>
+      <button id="full" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>全屏</span></button>
+      <button id="open-settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/></svg><span>设置</span></button>
+    </nav>
+    <figure id="shot" aria-label="刚拍的照片" hidden>
+      <img alt="刚拍的照片">
+      <figcaption><button id="shot-save">存到电脑</button><button id="shot-copy">复制</button><button id="shot-close" aria-label="关掉照片">不要了</button></figcaption>
+    </figure>
+    <section id="library" class="paper" aria-label="烟花库" hidden>
       <header><h2>烟花库</h2><div id="library-tabs"></div><span id="library-count"></span></header>
       <div id="library-grid"></div>
-      <p>点图标直接拿来放；右上角的 + / ✓ 决定要不要留在下方菜单</p>
+      <p>点图标就拿来放。右上角打勾的会留在下方菜单，对应数字键 1–8。</p>
     </section>
     <section id="card" aria-hidden="true" hidden>
       <canvas id="stage"></canvas>
@@ -44,9 +41,15 @@
       </div>
     </section>
     <div class="bottom">
+      <ol id="coach" aria-label="第一次点火" hidden>
+        <li><b>1</b><span id="coach-place">点一下雪地，放下它</span></li>
+        <li><b>2</b><span>按住它，别松手</span></li>
+        <li><b>3</b><span>着了！松手就跑</span></li>
+        <li class="skip"><button id="coach-skip">我会了</button></li>
+      </ol>
       <div class="say"><p id="hint" role="status" aria-live="polite"></p><button id="closer" class="chip" title="快捷键 V" hidden>凑近看<kbd>V</kbd></button></div>
       <div class="row">
-        <button id="sweep" class="chip" title="快捷键 C">扫地</button>
+        <button id="sweep" class="side" title="快捷键 C"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.500 4.500l-8 8M8.500 10.500l5 5c-1 3-3.500 4.500-9.500 4.500 0-6 1.500-8.500 4.500-9.500zM7.500 20c.2-1.800.8-3 2-4"/></svg><span>扫地</span></button>
         <div id="dock">
           <div id="bar" role="radiogroup" aria-label="选择烟花"></div>
           <button id="open-library" aria-expanded="false" aria-controls="library" title="快捷键 B">
@@ -55,7 +58,7 @@
             <span>烟花库</span>
           </button>
         </div>
-        <button id="ignite-all" class="chip hot" title="快捷键 F">全部点燃</button>
+        <button id="ignite-all" class="side hot" title="快捷键 F"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500c.5 3.500 5.500 5.500 5.500 10.500a5.500 5.500 0 0 1-11 0c0-2.200 1.200-3.600 2.400-4.800.2 1.600.9 2.400 1.800 2.800-.4-3.200 0-6 1.300-8.500z"/></svg><span>全部点燃</span><em id="idle-count" hidden></em></button>
       </div>
     </div>
   </main>
@@ -63,11 +66,90 @@
   <section id="intro">
     <h1>烟花游乐场</h1>
     <p class="sub">除夕夜，小院里，想放什么放什么</p>
-    <button id="start" disabled>正在扫雪…</button>
-    <p class="note">画面里有闪光和爆炸声。对闪光敏感的话，先勾上下面这项，仍感到不适请立即停止。</p>
-    <label class="note"><input id="intro-flash" type="checkbox"> 减少闪光</label>
-    <p class="note dim">游戏里随便放；现实中请遵守当地规定，小朋友要有大人陪同。目前适配电脑，建议戴耳机。</p>
+    <div class="go"><button id="start" disabled>正在扫雪…</button><button id="intro-guide">先看指南</button></div>
+    <label class="note"><input id="intro-flash" type="checkbox" class="switch"> 减少闪光<span>画面有闪光和爆炸声，对闪光敏感请打开；仍不舒服就马上停下</span></label>
+    <p class="note dim">游戏里随便放；现实中请遵守当地规定，小朋友要有大人陪同。适合用电脑玩，戴耳机更好。</p>
   </section>
+
+  <p id="bare-tip" role="status" hidden>界面藏起来了，按 <kbd>U</kbd> 叫回来</p>
+
+  <dialog id="sheet" class="paper" aria-labelledby="sheet-title">
+    <nav aria-label="目录">
+      <h2 id="sheet-title">小院手册</h2>
+      <button data-page="fire">怎么点火</button>
+      <button data-page="ways">各种玩法</button>
+      <button data-page="yard">院子里</button>
+      <button data-page="keys">按键</button>
+      <hr>
+      <button data-page="settings">设置</button>
+      <button data-page="about">关于</button>
+    </nav>
+    <button id="sheet-close" aria-label="关闭" title="Esc">×</button>
+
+    <section data-page="fire">
+      <h3>怎么点火</h3>
+      <ol class="steps">
+        <li><img src="./assets/guide/place.webp" width="480" height="300" alt="雪地上有一个绿色圆圈"><h4>放下</h4><p>在下方选一样烟花，点一下雪地。绿圈能放，红圈放不下。</p></li>
+        <li><img src="./assets/guide/light.webp" width="480" height="300" alt="手拿香点着引线"><h4>按住</h4><p>鼠标移到烟花上，按住左键别松。人会走过去，拿香凑近引线。</p></li>
+        <li><img src="./assets/guide/run.webp" width="480" height="300" alt="银色喷泉喷出火花"><h4>松手就跑</h4><p>引线冒火花就松手，人会自己跑回来，站远了看。</p></li>
+      </ol>
+      <ul class="tips">
+        <li><b>没点着？</b>多半是松早了，要按住两秒左右。</li>
+        <li><b>哑火了？</b>偶尔会这样，再按住点一次就行。现实里的哑炮千万别靠近。</li>
+        <li><b>嫌麻烦？</b>按 <kbd>F</kbd> 一次全点着，或者在设置里打开“放下就点火”。</li>
+      </ul>
+    </section>
+
+    <section data-page="ways" hidden>
+      <h3>各种玩法</h3>
+      <ul class="ways">
+        <li><i data-icons="fountain cake"></i><div><h4>喷泉、礼花这些</h4><p>点雪地放下，再按住去点。挨着摆几个，会一个引着一个。</p></div></li>
+        <li><i data-icons="crackers"></i><div><h4>大地红</h4><p>点右边竹竿上的绿圆环挂上去，再按住去点。</p></div></li>
+        <li><i data-icons="rocket"></i><div><h4>窜天猴</h4><p>点雪地插上。插之前滚动滚轮，可以调它朝哪边飞。</p></div></li>
+        <li><i data-icons="sparkler"></i><div><h4>仙女棒</h4><p>按住鼠标就点着，晃一晃能在空中写字，也能拿它去点别的引线。</p></div></li>
+        <li><i data-icons="snapper"></i><div><h4>摔炮</h4><p>点一下就扔，按久一点扔得更远。转视角改用右键拖动。</p></div></li>
+      </ul>
+    </section>
+
+    <section data-page="yard" hidden>
+      <h3>院子里</h3>
+      <ul class="steps">
+        <li><img src="./assets/guide/snowman.webp" width="480" height="300" alt="戴毡帽的雪人"><h4>雪人</h4><p>拿摔炮砸它，鼻子、脑袋会一样样掉。扫一下地，又堆好了。</p></li>
+        <li><img src="./assets/guide/dog.webp" width="480" height="300" alt="蹲在窝边的狗"><h4>看家狗</h4><p>点它一下会叫，还会握手、打滚、装死。响得太厉害它会趴下。</p></li>
+        <li><img src="./assets/guide/girl.webp" width="480" height="300" alt="趴在墙头的小姑娘"><h4>邻居家小孩</h4><p>趴在墙头看你放。近处一响就缩下去，放完了会喊“再来一个”。</p></li>
+      </ul>
+      <ul class="tips"><li><b>凑近看</b>点一下放过的烟花，或者按 <kbd>V</kbd>，会走到跟前；再按一次站回去。</li></ul>
+    </section>
+
+    <section data-page="keys" hidden>
+      <h3>按键</h3>
+      <dl class="keys"><div><dt><kbd>1</kbd><kbd>–</kbd><kbd>8</kbd></dt><dd>选下方的烟花</dd></div><div><dt><kbd>B</kbd></dt><dd>打开烟花库</dd></div><div><dt><kbd>F</kbd></dt><dd>全部点燃</dd></div><div><dt><kbd>C</kbd></dt><dd>扫地</dd></div><div><dt><kbd>V</kbd></dt><dd>凑近看 / 站回去</dd></div><div><dt><kbd>P</kbd></dt><dd>拍照</dd></div><div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>走动</dd></div><div><dt><kbd>拖动</kbd><kbd>← →</kbd></dt><dd>转视角</dd></div><div><dt><kbd>滚轮</kbd></dt><dd>走近、退后</dd></div><div><dt><kbd>H</kbd></dt><dd>打开指南</dd></div><div><dt><kbd>M</kbd></dt><dd>开关声音</dd></div><div><dt><kbd>U</kbd></dt><dd>藏起 / 叫回界面</dd></div></dl>
+    </section>
+
+    <section data-page="settings" id="settings" hidden>
+      <h3>设置</h3>
+      <div class="set"><label for="volume">音量</label><div><input id="volume" type="range" min="0" max="1" step="0.05"><output id="volume-now" for="volume"></output></div></div>
+      <div class="set"><span id="quality-label">画质<small>自动：卡了会自己调低</small></span>
+        <div class="seg" role="radiogroup" aria-labelledby="quality-label"><label><input type="radio" name="quality" value="auto">自动</label><label><input type="radio" name="quality" value="high">高</label><label><input type="radio" name="quality" value="mid">中</label><label><input type="radio" name="quality" value="low">低</label></div></div>
+      <div class="set"><label for="quick-fire">放下就点火<small>不用走过去拿香点</small></label><input id="quick-fire" type="checkbox" class="switch"></div>
+      <div class="set"><label for="reduce-flash">减少闪光<small>闪得更柔和，画面也不抖</small></label><input id="reduce-flash" type="checkbox" class="switch"></div>
+      <div class="acts"><button id="hide-ui">藏起界面，专心看</button><button id="again">重新教我点火</button><button id="reset-bar">下方菜单恢复原样</button></div>
+    </section>
+
+    <section data-page="about" hidden>
+      <h3>关于</h3>
+      <p>北方过年的小院，亲手放一挂鞭炮。打开网页就能玩，进度和设置只存在你自己的浏览器里。</p>
+      <p>现实里燃放请遵守当地规定，别对着人和房子，小朋友要有大人陪着。</p>
+      <h4>用到的作品</h4>
+      <ul class="credits">
+        <li>狗：<a href="https://sketchfab.com/3d-models/animated-dog-shiba-inu-9abfce885a834399b2c3ccaed51cd474" target="_blank" rel="noopener">Animated Dog, Shiba Inu</a>，quander</li>
+        <li>小姑娘：<a href="https://sketchfab.com/3d-models/toon-girl-character-972a7385a44f40179868adcad7055165" target="_blank" rel="noopener">Toon Girl Character</a>，silentsheri</li>
+        <li>雪人：<a href="https://sketchfab.com/3d-models/snowman-fbd3d69cdc8244aa9c6400ed77cbe1b5" target="_blank" rel="noopener">Snowman</a>，Kaden Campbell</li>
+        <li>以上三个按 <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> 使用，有改动</li>
+        <li>狗叫录音：<a href="https://opengameart.org/content/dog-barking-mono" target="_blank" rel="noopener">dog barking mono</a>，Brandon Morris；材质和道具：<a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>（CC0）</li>
+      </ul>
+    </section>
+  </dialog>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
