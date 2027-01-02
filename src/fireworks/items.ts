@@ -63,6 +63,7 @@ export class Rocket extends Firework {
   private pos = new THREE.Vector3();
   private vel = new THREE.Vector3();
   private dir = new THREE.Vector3();
+  private spin = rand() * 6;
   constructor(w: World, tilt = 0.14) {
     super(w);
     const mound = new THREE.Mesh(moundGeometry(), plain(0xdde5f0, 0.9));
@@ -103,6 +104,10 @@ export class Rocket extends Firework {
   protected burn(dt: number) {
     const w = this.w, before = this.pos.clone();
     this.dir.x += Math.sin(this.t * 13) * 0.35 * dt; this.dir.z += Math.cos(this.t * 11) * 0.3 * dt;
+    if (this.mishap === 'wild') { // 竹签歪了，满天画圈
+      this.dir.x += Math.sin(this.t * 7 + this.spin) * 7 * dt; this.dir.z += Math.cos(this.t * 8.3 + this.spin) * 6 * dt;
+      if (this.dir.y < 0.25 || this.pos.y < 2) this.dir.y = Math.max(this.dir.y, 0.45);
+    }
     this.dir.normalize();
     this.vel.addScaledVector(this.dir, 36 * dt).multiplyScalar(Math.exp(-0.9 * dt));
     this.vel.y -= 5 * dt;
@@ -422,6 +427,7 @@ export class Snapper {
     const floor = p.y < 0.6 ? groundHeight(p.x, p.z) + 0.02 : 0;
     let hit = p.y <= floor;
     if (hit) p.y = floor;
+    else hit = this.w.solid(p);
     if (p.y < YARD.wall) {
       if (p.z < YARD.back && p.z > YARD.back - 1) { p.z = YARD.back; hit = true; }
       if (p.x < YARD.left) { p.x = YARD.left; hit = true; }

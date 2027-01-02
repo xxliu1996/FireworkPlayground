@@ -19,6 +19,10 @@ export abstract class Firework {
   private fuseLoop?: Loop;
   private fuseMesh?: THREE.Mesh;
   private fuseLen = 0.16;
+  /** 引线还剩多长；哑过火的只剩半截 */
+  private fuseLeft = 1;
+  /** dud 引线烧完没响，wild 窜天猴乱飞。只有亲手点的才会碰上 */
+  mishap?: 'dud' | 'wild';
 
   constructor(protected w: World) {}
 
@@ -43,8 +47,10 @@ export abstract class Firework {
     return this.fuseMesh.localToWorld(new THREE.Vector3(0, this.fuseLen, 0));
   }
 
-  ignite(): boolean {
+  /** byHand 是拿香点的：引线烧得慢一点，留出跑开的工夫 */
+  ignite(byHand = false): boolean {
     if (this.state !== 'idle') return false;
+    if (byHand) this.fuseTime = Math.max(2.2, this.fuseTime * 1.3);
     this.state = 'fuse';
     this.t = 0;
     const p = this.fuseTip();
@@ -57,12 +63,20 @@ export abstract class Firework {
     if (this.state === 'idle' || this.state === 'spent') return;
     this.t += dt;
     if (this.state === 'fuse') {
-      if (this.fuseMesh) this.fuseMesh.scale.y = Math.max(0.02, 1 - this.t / this.fuseTime);
+      if (this.fuseMesh) this.fuseMesh.scale.y = Math.max(0.02, this.fuseLeft * (1 - 0.98 * this.t / this.fuseTime));
       const p = this.fuseTip();
       for (let n = dt * 110 + rand(); n >= 1; n--) this.w.sparks.emit(p, range(-1, 1), range(0, 1.8), range(-1, 1), FUSE, 0, range(0.4, 1));
       if (rand() < dt * 8) this.w.smoke.puff(p, { size: 0.02, grow: 0.16, life: 1.4, alpha: 0.2, speed: 0.1 });
       if (this.t >= this.fuseTime) {
         this.fuseLoop?.stop();
+        if (this.mishap === 'dud') { // 噗的一声没了动静，还能再点一次
+          this.mishap = undefined; this.state = 'idle'; this.fuseLeft = 0.5;
+          if (this.fuseMesh) this.fuseMesh.scale.y = this.fuseLeft;
+          for (let i = 0; i < 5; i++) this.w.smoke.puff(p, { size: 0.03, grow: 0.35, life: 2.6, alpha: 0.3, speed: 0.25, up: 0.5 });
+          this.w.sound.play('light', p, { gain: 0.5, rate: 0.6 });
+          this.w.onDud(this);
+          return;
+        }
         if (this.fuseMesh) this.fuseMesh.visible = false;
         this.state = 'burning';
         this.t = 0;

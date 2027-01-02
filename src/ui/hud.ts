@@ -3,11 +3,11 @@ import { Showcase } from './Showcase';
 
 /** 下方“随手放”的格数，对应数字键 1–8 */
 export const SLOTS = 8;
-export interface Settings { volume: number; quality: 'auto' | 'high' | 'mid' | 'low'; autoIgnite: boolean; reduceFlash: boolean; bar: string[] }
+export interface Settings { volume: number; quality: 'auto' | 'high' | 'mid' | 'low'; quickFire: boolean; reduceFlash: boolean; bar: string[] }
 const KEY = 'firework-playground';
 const find = (id: string) => CATALOG.find((e) => e.id === id);
 export function loadSettings(): Settings {
-  const d: Settings = { volume: 0.8, quality: 'auto', autoIgnite: true, reduceFlash: matchMedia('(prefers-reduced-motion: reduce)').matches, bar: CATALOG.slice(0, SLOTS).map((e) => e.id) };
+  const d: Settings = { volume: 0.8, quality: 'auto', quickFire: false, reduceFlash: matchMedia('(prefers-reduced-motion: reduce)').matches, bar: CATALOG.slice(0, SLOTS).map((e) => e.id) };
   try {
     const s: Settings = { ...d, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
     // 存档里可能有以后改名或删掉的烟花
@@ -33,11 +33,12 @@ export class Hud {
   current: Entry;
 
   constructor(readonly settings: Settings, private on: {
-    select(e: Entry): void; sweep(): void; igniteAll(): void; closer(away: boolean): void; photo(): void; change(s: Settings, muted: boolean): void;
+    select(e: Entry): void; sweep(): void; igniteAll(): void; closer(away: boolean): void; ears(): void; photo(): void; change(s: Settings, muted: boolean): void;
   }) {
     this.current = find(settings.bar.includes('fountain') ? 'fountain' : settings.bar[0]!)!;
     this.buildLibrary();
     $('closer').onclick = () => { this.on.closer(this.away); $('closer').blur(); };
+    $('ears').onclick = () => { this.on.ears(); $('ears').blur(); };
     this.drawBar();
     $('card').onpointerenter = () => clearTimeout(this.cardTimer);
     $('card').onpointerleave = () => this.closeCard();
@@ -53,11 +54,11 @@ export class Hud {
     };
     $('open-settings').onclick = () => this.toggleSettings();
     const vol = $<HTMLInputElement>('volume'), q = $<HTMLSelectElement>('quality'),
-      auto = $<HTMLInputElement>('auto-ignite'), rf = $<HTMLInputElement>('reduce-flash'), rf0 = $<HTMLInputElement>('intro-flash');
-    vol.value = String(settings.volume); q.value = settings.quality; auto.checked = settings.autoIgnite; rf.checked = rf0.checked = settings.reduceFlash;
+      auto = $<HTMLInputElement>('quick-fire'), rf = $<HTMLInputElement>('reduce-flash'), rf0 = $<HTMLInputElement>('intro-flash');
+    vol.value = String(settings.volume); q.value = settings.quality; auto.checked = settings.quickFire; rf.checked = rf0.checked = settings.reduceFlash;
     vol.oninput = () => { settings.volume = +vol.value; this.changed(); };
     q.onchange = () => { settings.quality = q.value as Settings['quality']; this.changed(); };
-    auto.onchange = () => { settings.autoIgnite = auto.checked; this.changed(); };
+    auto.onchange = () => { settings.quickFire = auto.checked; this.changed(); };
     for (const c of [rf, rf0]) c.onchange = () => { settings.reduceFlash = rf.checked = rf0.checked = c.checked; this.changed(); };
   }
 
@@ -160,6 +161,13 @@ export class Hud {
     this.away = away;
     b.hidden = !any && !away;
     if (b.firstChild!.textContent !== label) b.firstChild!.textContent = label;
+  }
+  /** 有东西要响了才给出“捂耳朵” */
+  setEars(any: boolean, on: boolean) {
+    const b = $('ears');
+    b.hidden = !any && !on;
+    b.setAttribute('aria-pressed', String(on));
+    if (b.firstChild!.textContent !== (on ? '放下手' : '捂耳朵')) b.firstChild!.textContent = on ? '放下手' : '捂耳朵';
   }
   get libraryOpen() { return !$('library').hidden; }
   toggleLibrary(open = !this.libraryOpen) {

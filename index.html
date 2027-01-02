@@ -14,6 +14,7 @@
 <body>
   <canvas id="view" aria-label="3D 过年小院"></canvas>
 
+  <div id="bubble" aria-live="polite" hidden></div>
   <main id="hud" hidden>
     <div class="top">
       <button id="mute" class="chip" aria-pressed="false">声音：开</button>
@@ -25,7 +26,7 @@
       <label>画质
         <select id="quality"><option value="auto">自动</option><option value="high">高</option><option value="mid">中</option><option value="low">低</option></select>
       </label>
-      <label><input id="auto-ignite" type="checkbox"> 放下就点火</label>
+      <label><input id="quick-fire" type="checkbox"> 放下就点火（不用拿香）</label>
       <label><input id="reduce-flash" type="checkbox"> 减少闪光</label>
     </section>
     <section id="library" aria-label="烟花库" hidden>
@@ -42,7 +43,7 @@
       </div>
     </section>
     <div class="bottom">
-      <div class="say"><p id="hint" role="status" aria-live="polite"></p><button id="closer" class="chip" title="快捷键 V" hidden>凑近看<kbd>V</kbd></button></div>
+      <div class="say"><p id="hint" role="status" aria-live="polite"></p><button id="closer" class="chip" title="快捷键 V" hidden>凑近看<kbd>V</kbd></button><button id="ears" class="chip" aria-pressed="false" hidden>捂耳朵<kbd>空格</kbd></button></div>
       <div class="row">
         <button id="sweep" class="chip" title="快捷键 C">扫地</button>
         <div id="dock">

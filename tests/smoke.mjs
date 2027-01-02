@@ -12,6 +12,8 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=m
 
 async function open(name, query = '', opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 810 }, ...opts });
+  // 大多数场景只看燃放，放下就点；lighting 场景才拿香
+  if (name !== 'lighting') await ctx.addInitScript(() => { const k = 'firework-playground', s = JSON.parse(localStorage.getItem(k) ?? '{}'); if (s.quickFire === undefined) localStorage.setItem(k, JSON.stringify({ ...s, quickFire: true })); });
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errors.push(m.text()); });
@@ -130,13 +132,50 @@ const scenes = {
     await t.page.reload(); await t.page.click('#start:enabled'); await t.page.waitForSelector('#intro', { state: 'hidden' });
     t.ok((await bar()).join() === now.join(), '刷新后应记住：' + await bar());
   },
+  async lighting(t) {
+    await t.hold();
+    const st = () => t.page.evaluate(() => window.__fp.items.at(-1).state), z = () => t.page.evaluate(() => window.__fp.camera.position.z);
+    const press = async (x, y) => { await t.page.mouse.move(x, y); await t.page.mouse.down(); };
+    // 放下不会自己着；按一下就松也不着，人退回原处
+    await t.pick('fountain'); await t.page.mouse.click(620, 560); await t.go(2); t.ok(await st() === 'idle', '放下后应等着点');
+    await press(620, 550); await t.go(0.4); await t.page.mouse.up(); await t.go(2); t.ok(await st() === 'idle' && await z() > 5.8, '松早了应没点着并退回');
+    // 各种形状都够得着引线
+    let n = 0;
+    for (const [id, x, y] of [['fountain', 620, 560], ['rocket', 860, 560], ['cake', 720, 520], ['hen', 480, 590], ['crackers', 1130, 330]]) {
+      if (n++) { await t.pick(id); await t.page.mouse.click(x, y); await t.go(0.3); }
+      // 跑回来后面朝上一个烟花，按它在画面里的实际位置去点
+      const at = await t.page.evaluate(() => { const f = window.__fp, v = f.items.at(-1).group.position.clone(); v.y += v.y > 1 ? -1.1 : 0.2; v.project(f.camera); f.luck.n = 0; return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; });
+      await press(...at); await t.go(1.75); await t.shot(id);
+      await t.go(1); t.ok(await st() === 'fuse', `${id} 应点着：${await st()}`);
+      await t.page.mouse.up(); await t.go(1.8); t.ok(await z() > 5.6, `${id} 点着后应跑回来：${await z()}`);
+      if (id === 'cake') { await t.page.keyboard.down('Space'); await t.go(0.6); await t.shot('ears'); t.ok(await t.page.evaluate(() => window.__fp.ears.level) > 0.9, '空格应捂住耳朵'); await t.page.keyboard.up('Space'); await t.go(0.6); t.ok(await t.page.evaluate(() => window.__fp.ears.level) === 0, '松开应放下手'); }
+      if (id !== 'cake') await t.go(id === 'fountain' ? 1 : 16); else await t.go(20);
+      await t.go(6); await t.page.keyboard.press('KeyC');
+    }
+  },
+  async yard(t) {
+    await t.hold(); await t.go(3);
+    const life = () => t.page.evaluate(() => { const l = window.__fp.life; return { snow: l.snowman.stage, dog: l.dog.state, kid: l.kid.up }; });
+    const on = (x, y, z) => t.page.evaluate((p) => { const v = window.__fp.camera.position.clone().set(...p).project(window.__fp.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, [x, y, z]);
+    t.ok((await life()).kid > 0.9, '小孩应趴在墙头'); await t.shot('calm');
+    // 摔炮砸雪人：鼻子、脑袋、炸散
+    await t.pick('snapper'); const at = await on(-4.9, 0.05, -5.75), seen = new Set();
+    for (let i = 0; i < 9 && (await life()).snow < 3; i++) { await t.page.mouse.click(...at); await t.go(1.1); const s = (await life()).snow; if (!seen.has(s)) { seen.add(s); await t.shot('snow' + s); } }
+    t.ok((await life()).snow === 3, '摔炮应能把雪人炸散：' + (await life()).snow);
+    await t.go(1.5); await t.shot('scattered'); await t.page.keyboard.press('KeyC'); await t.go(2); t.ok((await life()).snow === 0, '扫地应重新堆好');
+    await t.go(14); t.ok((await life()).dog === 'out', '安静后狗应出来');
+    await t.pick('crackers'); await t.page.mouse.click(1130, 330); await t.go(4.5); await t.shot('bang');
+    t.ok((await life()).dog === 'hiding', '放鞭炮时狗应躲起来');
+    let low = 1; for (let i = 0; i < 30; i++) { await t.go(0.25); low = Math.min(low, (await life()).kid); } t.ok(low < 0.3, '最后那声大响小孩应缩下去：' + low);
+    await t.go(3); await t.shot('cheer'); t.ok((await life()).kid > 0.8, '放完小孩应冒出来');
+  },
   async chain(t) {
     await t.hold(); // 机器忙时实时时间会让礼花在检查前就放完
-    await t.page.click('#open-settings'); await t.page.uncheck('#auto-ignite'); await t.page.keyboard.press('Escape');
+    await t.page.click('#open-settings'); await t.page.uncheck('#quick-fire'); await t.page.keyboard.press('Escape');
     for (const x of [560, 640, 720, 800, 880]) await t.page.mouse.click(x, 560);
     let s = (await t.info()).items;
     t.ok(s.length >= 4 && s.every((x) => x === 'idle'), '关闭自动点火后应待放：' + s);
-    await t.page.mouse.click(560, 552); await t.go(12); await t.shot('fountains');
+    await t.page.mouse.move(560, 552); await t.page.mouse.down(); await t.go(2.4); await t.page.mouse.up(); await t.go(12); await t.shot('fountains');
     s = (await t.info()).items; t.ok(s.every((x) => x !== 'idle'), '应连锁点燃：' + s);
     await t.go(25); await t.page.keyboard.press('KeyC');
     await t.page.keyboard.press('6'); await t.page.mouse.click(500, 560); await t.page.mouse.click(900, 560);

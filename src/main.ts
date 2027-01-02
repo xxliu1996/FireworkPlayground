@@ -7,7 +7,9 @@ import { burst } from './fireworks/bursts';
 import type { Entry } from './fireworks/catalog';
 import type { Firework } from './fireworks/Firework';
 import { Rocket, Snapper, Sparkler, YARD } from './fireworks/items';
+import { Ears, Lighter, Luck } from './fireworks/Hands';
 import { World } from './fireworks/world';
+import { Yardlife } from './fireworks/Yardlife';
 import { BLOCKED, HOOKS, buildCourtyard } from './render/courtyard';
 import { loadAssets } from './render/assets';
 import { groundHeight } from './render/terrain';
@@ -53,8 +55,20 @@ scene.fog = new THREE.FogExp2(0x0d1426, 0.0085);
 }
 const lights = new LightPool(), smoke = new SmokeSystem(lights), sparks = new SparkSystem(), debris = new Debris(), audio = new AudioEngine();
 scene.add(yard.root, lights.group, smoke.mesh, sparks.mesh, debris.group);
-const world = new World(sparks, smoke, debris, lights, audio);
+// 院子里的活物也听得见每一声响
+const world: World = new World(sparks, smoke, debris, lights, {
+  play(n, p, o) { audio.play(n, p, o); life?.hear(n, p, o?.gain); },
+  loop: (n, p, g) => audio.loop(n, p, g),
+});
 scene.add(world.plumes.mesh);
+let life: Yardlife | undefined;
+life = new Yardlife(world, yard.snowman, yard.snow, new THREE.Vector3(-3.55, 2.56, -9.36),
+  [[new THREE.Vector3(0, 3.0, -7.95), 2.1], [new THREE.Vector3(-6.4, 2.75, -2.6), 0.4], [new THREE.Vector3(7.4, 3.4, -6), 1.2]], (k) => yard.jolt(k));
+scene.add(life.group);
+world.onBang = (p, k) => life!.bang(p, k);
+world.solid = (p) => life!.solid(p);
+const lighter = new Lighter(world), ears = new Ears(), luck = new Luck();
+scene.add(lighter.group); camera.add(ears.group);
 
 const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 0.9, luminanceSmoothing: 0.25, intensity: 1.15, radius: 0.72 });
 const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 2 });
@@ -130,6 +144,7 @@ const settings = loadSettings();
 const hud = new Hud(settings, {
   select() { cancelLookUp(); dropSparkler(); charge = -1; },
   sweep, igniteAll, closer: (away) => { if (away) stepBack(); else visit(); },
+  ears() { cover = !cover; },
   photo() { wantPhoto = true; },
   change: applySettings,
 });
@@ -149,13 +164,14 @@ function sweep() {
   const n = items.filter((i) => i.state === 'spent').length + debris.count;
   for (const it of [...items]) if (it.state === 'spent') remove(it);
   debris.clear();
+  life!.snowman.mend();
   redrawShadows();
   hud.hint(n ? '院子扫干净了' : '院子本来就很干净');
 }
 function igniteAll() {
   const idle = items.filter((i) => i.state === 'idle');
   idle.forEach((it, i) => world.after(i * 0.12, () => it.ignite()));
-  hud.hint(idle.length ? `点燃了 ${idle.length} 个，往后站站` : '还没有待点的烟花，先摆几个（在设置里关掉“放下就点火”）', 5);
+  hud.hint(idle.length ? `点燃了 ${idle.length} 个，往后站站` : '还没有待点的烟花，先摆几个', 5);
 }
 function add(e: Entry, x: number, y: number, z: number) {
   if (items.length >= MAX_ITEMS) {
@@ -170,8 +186,8 @@ function add(e: Entry, x: number, y: number, z: number) {
   scene.add(it.group);
   items.push(it); entries.set(it, e);
   redrawShadows();
-  if (settings.autoIgnite) it.ignite();
-  else hud.hint('再点它一下就点火，或按 F 全部点燃');
+  if (settings.quickFire) it.ignite();
+  else hud.hint('按住它，走过去拿香点着；或按 F 全部点燃', 7);
   return it;
 }
 
@@ -218,6 +234,57 @@ function dolly(delta: number) {
   keepInside(goal);
 }
 
+// ───────── 点火：按住烟花 → 走到跟前 → 香头贴上引线 → 着了松手就跑
+let lightFrom: { p: THREE.Vector3; home: number; yaw: number } | undefined, cover = false, running = 0, stride = 0, hintedEars = false;
+function goLight(it: Firework) {
+  cancelLookUp(); visiting = undefined;
+  lightFrom = { p: goal.clone(), home: look.home, yaw: look.yaw };
+  const f = it.fuseTip(), dx = camera.position.x - f.x, dz = camera.position.z - f.z, d = Math.hypot(dx, dz) || 1, far = it.group.position.y > 1 ? 0.9 : Math.max(0.78, it.radius + 0.5);
+  goal.set(f.x + (dx / d) * far, Math.min(1.5, f.y + 0.5), f.z + (dz / d) * far);
+  keepInside(goal);
+  face(f, goal);
+  lighter.begin(it);
+  hud.hint('按住别松手…', 6);
+}
+/** 从 from 看向 p */
+function face(p: THREE.Vector3, from: THREE.Vector3) {
+  const a = Math.atan2(from.x - p.x, from.z - p.z) - look.yaw;
+  goalYaw = look.yaw + Math.atan2(Math.sin(a), Math.cos(a));
+  look.home = Math.max(-0.9, Math.min(0.5, Math.atan2(p.y - from.y, Math.hypot(p.x - from.x, p.z - from.z)))); look.auto = true;
+}
+function updateLight(dt: number) {
+  const it = lighter.target;
+  if (!it) return;
+  if (!lighter.lit && it.state !== 'idle') { leaveFuse(); return; } // 被旁边的引燃了
+  if (lighter.update(dt, camera, camera.position.distanceTo(goal) < 0.16)) {
+    it.mishap = luck.next(it instanceof Rocket);
+    it.ignite(true);
+    life!.dog.watch(it.fuseTip());
+    hud.hint('着了！松手快跑', 4);
+  }
+  if (lighter.lit && it.state === 'burning') { lighter.end(); lightFrom = undefined; hud.hint('胆子真大，站这么近！', 3); }
+}
+/** 松开鼠标：着了就往回跑，没着就退回原处 */
+function leaveFuse() {
+  const it = lighter.target, lit = lighter.lit;
+  lighter.end();
+  if (!it) return;
+  if (lit || it.state !== 'idle') {
+    goal.copy(HOME); face(it.group.position.clone().setY(1.3), goal); look.home = 0.02;
+    running = calm.matches ? 0 : 1.5;
+    hud.hint(hintedEars ? '' : '按住空格可以捂耳朵', 5); hintedEars = true;
+  } else {
+    if (lightFrom) { goal.copy(lightFrom.p); look.home = lightFrom.home; goalYaw = lightFrom.yaw; } // 视角也转回去，烟花还在鼠标底下
+    hud.hint('还没点着呢，按住久一点');
+  }
+  lightFrom = undefined;
+}
+world.onDud = (it) => {
+  hud.hint('哑火了！再按住它点一次。现实里哑炮千万别凑近', 7);
+  if (lighter.target === it) { lighter.end(); lightFrom = undefined; }
+  life!.kid.say('咦？怎么不响？', 1);
+};
+
 // ───────── 视角
 const look = { yaw: 0, pitch: 0.02, home: 0.02, auto: true };
 function cancelLookUp() { world.skyUntil = 0; look.auto = true; }
@@ -242,15 +309,21 @@ function updateLook(dt: number) {
     visiting = undefined; goalYaw = undefined;
     keepInside(goal);
   }
-  const follow = calm.matches ? 1 : 1 - Math.exp(-(visiting || goalYaw !== undefined ? 3.2 : 9) * dt);
+  const follow = calm.matches ? 1 : 1 - Math.exp(-(lighter.target ? 5 : running > 0 ? 3 : visiting || goalYaw !== undefined ? 3.2 : 9) * dt), was = camera.position.clone();
   camera.position.lerp(goal, follow);
   if (goalYaw !== undefined) look.yaw += (goalYaw - look.yaw) * follow;
+  // 踩雪的脚步声；跑的时候画面跟着颠
+  running = Math.max(0, running - dt);
+  const walked = Math.hypot(camera.position.x - was.x, camera.position.z - was.z);
+  stride += walked;
+  if (stride > (running ? 0.85 : 0.68)) { stride = 0; audio.play('step', { x: camera.position.x, y: 0.1, z: camera.position.z }, { gain: running ? 0.55 : 0.3 }); }
+  const jog = running > 0 ? Math.min(1, walked / dt / 2.5) * Math.min(1, running * 3) : 0;
   Object.assign(world.eye, { x: camera.position.x, y: camera.position.y, z: camera.position.z });
   const sky = world.skyUntil > world.time;
-  if (look.auto) look.pitch += ((sky ? world.skyPitch : look.home) - look.pitch) * (1 - Math.exp(-(sky ? 2 : 1.6) * dt));
+  if (look.auto) look.pitch += ((sky ? world.skyPitch : look.home) - look.pitch) * (1 - Math.exp(-(lighter.target ? 6 : sky ? 2 : 1.6) * dt));
   else if (!sky) { look.auto = true; look.home = look.pitch; }
   const q = settings.reduceFlash ? 0 : world.tremor * 0.011, a = world.time * 71;
-  camera.rotation.set(look.pitch + Math.sin(a) * q, look.yaw + Math.sin(a * 1.31 + 2) * q, Math.sin(a * 0.83 + 4) * q * 0.6);
+  camera.rotation.set(look.pitch + Math.sin(a) * q + Math.abs(Math.sin(world.time * 11)) * 0.022 * jog, look.yaw + Math.sin(a * 1.31 + 2) * q, Math.sin(a * 0.83 + 4) * q * 0.6 + Math.sin(world.time * 11) * 0.016 * jog);
   camera.updateMatrixWorld();
   Object.assign(audio.listener, camera.position, { rightX: Math.cos(look.yaw), rightZ: -Math.sin(look.yaw) });
 }
@@ -284,9 +357,10 @@ function pickItem(idle: boolean): Firework | undefined {
   const r = ray(), c = new THREE.Vector3();
   return items.find((i) => (i.state === 'idle') === idle && r.distanceToPoint(i.group.getWorldPosition(c).add(new THREE.Vector3(0, i.group.position.y > 1 ? -1.1 : 0.25, 0))) < (i.group.position.y > 1 ? 0.6 : 0.32));
 }
+function pickDog() { const d = life!.dog; return ray().distanceToPoint(d.position.clone().setY(d.position.y + 0.4)) < 0.42; }
 function click() {
-  const it = pickItem(true), seen = pickItem(false);
-  if (it) { it.ignite(); return; }
+  const seen = pickItem(false);
+  if (pickDog()) { life!.dog.call(); return; }
   if (seen && seen !== visiting && entries.get(seen)?.mode !== 'hang') { visit(seen); return; }
   const e = hud.current;
   if (e.mode === 'hang') {
@@ -340,12 +414,14 @@ canvas.addEventListener('pointerdown', (e) => {
     scene.add(sparkler.group);
     moveSparkler();
   } else if (hud.current.mode === 'throw') charge = 0;
+  else { const it = pickItem(true); if (it) goLight(it); }
 });
 canvas.addEventListener('pointermove', (e) => {
   over = true;
   if (!playing) return;
   setMouse(e);
   if (!down) return;
+  if (lighter.target) { lighter.nudge(e.movementX, e.movementY, camera); return; }
   const looking = down.button !== 0 || !['hold', 'throw'].includes(hud.current.mode);
   if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
   if (looking && down.moved) turn(e.movementX * 0.0026, e.movementY * 0.0026);
@@ -356,6 +432,7 @@ function release(e: PointerEvent) {
   down = undefined;
   if (d.button !== 0) return;
   dropSparkler();
+  if (lighter.target) { leaveFuse(); return; }
   if (charge >= 0) { if (e.type === 'pointerup') toss(Math.min(1, charge)); charge = -1; }
   else if (!d.moved && e.type === 'pointerup' && hud.current.mode !== 'hold') click();
 }
@@ -372,19 +449,20 @@ addEventListener('keydown', (e) => {
   held.add(e.code);
   if (e.repeat) return;
   if (/^Digit[1-8]$/.test(e.code)) hud.slot(Number(e.code.slice(5)) - 1);
+  if (e.code === 'Space') e.preventDefault();
   if (e.code === 'KeyB') hud.toggleLibrary();
   if (e.code === 'KeyF') igniteAll();
   if (e.code === 'KeyC') sweep();
   if (e.code === 'KeyV') { if (visiting) stepBack(); else visit(pickItem(false) ?? pickItem(true)); }
   if (e.code === 'Escape') { hud.toggleSettings(false); hud.toggleLibrary(false); hud.closeCard(0); }
 });
-addEventListener('keyup', (e) => held.delete(e.code));
+addEventListener('keyup', (e) => { held.delete(e.code); if (e.code === 'Space') cover = false; });
 addEventListener('blur', () => held.clear());
 addEventListener('resize', resize);
 document.addEventListener('visibilitychange', () => audio.suspend(document.hidden));
 
 function updateGuides() {
-  const e = hud.current, busy = !playing || !over || !!down?.moved || !!visiting;
+  const e = hud.current, busy = !playing || !over || !!down?.moved || !!visiting || !!lighter.target;
   const p = busy || !['place', 'insert', 'throw'].includes(e.mode) ? null : groundPoint();
   ring.visible = !!p && p.z > YARD.back && p.distanceTo(camera.position) < 30;
   if (p && ring.visible) {
@@ -418,6 +496,26 @@ function takePhoto() {
   }, 'image/png');
 }
 
+// ───────── 院子里的动静
+const finished = new WeakSet<Firework>(), at = new THREE.Vector3();
+let bubbleAt: THREE.Vector3 | undefined, bubbleLeft = 0;
+life.kid.onSay = (text, p) => { if (!playing) return; $('bubble').hidden = true; $('bubble').textContent = text; bubbleAt = p; bubbleLeft = 2.8; };
+life.snowman.onMoved = () => redrawShadows();
+function updateLife(dt: number) {
+  life!.update(dt);
+  for (const it of items) if (it.state === 'spent' && !finished.has(it)) { // 放完了，墙头叫好
+    finished.add(it);
+    const e = entries.get(it);
+    world.after(e?.kind === '升空' ? 2.6 : 0.8, () => life!.kid.applaud(e?.kind === '响炮'));
+  }
+  bubbleLeft -= dt;
+  const b = $('bubble');
+  if (!bubbleAt || bubbleLeft <= 0) { b.hidden = true; return; }
+  at.copy(bubbleAt).project(camera);
+  b.hidden = at.z > 1 || Math.abs(at.x) > 0.95 || Math.abs(at.y) > 0.95;
+  b.style.translate = `calc(${((at.x + 1) / 2) * innerWidth}px - 50%) calc(${((1 - at.y) / 2) * innerHeight}px - 100% - 8px)`;
+}
+
 // ───────── 主循环
 let ambient = 0.6;
 function step(dt: number) {
@@ -426,9 +524,14 @@ function step(dt: number) {
   for (let i = snappers.length - 1; i >= 0; i--) { snappers[i]!.update(dt); if (snappers[i]!.done) snappers.splice(i, 1); }
   if (charge >= 0) charge += dt * 0.9;
   updateLook(dt);
+  updateLight(dt);
+  const shut = cover || held.has('Space');
+  ears.update(dt, shut, camera.aspect, world.time); audio.cover(ears.level);
+  updateLife(dt);
   if (sparkler) {
     moveSparkler();
     sparkler.update(dt);
+    world.heat(sparkler.group.position, 0.05); // 仙女棒也能点引线
     if (sparkler.done) { dropSparkler(); hud.hint('这根烧完了，再按住点一根'); }
   }
   // 村里别人家也在放
@@ -460,8 +563,10 @@ function loop(now: number) {
   if (real < 0.25) autoQuality(real);
   if (!probe.hold) step(Math.min(real, 0.05));
   frame(real);
+  hud.setEars(items.some((i) => i.state === 'fuse' || i.state === 'burning'), cover);
   hud.setCloser(items.length > 0, !!visiting || goal.distanceTo(HOME) > 1.5);
   $('hud').classList.toggle('quiet', world.skyUntil > world.time || !!sparkler);
+  $('hud').classList.toggle('lighting', !!lighter.target);
 }
 
 applySettings(settings);
@@ -486,4 +591,4 @@ start.onclick = () => {
 };
 
 // 仅供自动化测试读取状态
-if (params.has('debug')) Object.assign(window, { __fp: { probe, burst, hud, visit, stepBack, pick: (id: string) => hud.pick(id), frame, items, world, sparks, camera, look, renderer, advance(sec: number) { for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); }, info: () => ({ level, avg, items: items.map((i) => i.state) }) } });
+if (params.has('debug')) Object.assign(window, { __fp: { probe, burst, hud, visit, stepBack, pick: (id: string) => hud.pick(id), frame, items, world, life, lighter, ears, luck, sparks, camera, look, renderer, advance(sec: number) { for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); }, info: () => ({ level, avg, items: items.map((i) => i.state) }) } });

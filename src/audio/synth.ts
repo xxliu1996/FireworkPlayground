@@ -1,5 +1,5 @@
 /** 纯函数合成所有音效，不依赖浏览器，可在 Node 中测试 */
-export type SoundName = 'boom' | 'crack' | 'pop' | 'thump' | 'whistle' | 'crackle' | 'fizz' | 'hiss' | 'wind' | 'light' | 'buzz';
+export type SoundName = 'boom' | 'crack' | 'pop' | 'thump' | 'whistle' | 'crackle' | 'fizz' | 'hiss' | 'wind' | 'light' | 'buzz' | 'step' | 'bark' | 'flop';
 const TAU = Math.PI * 2;
 const noise = () => Math.random() * 2 - 1;
 
@@ -87,6 +87,22 @@ export function synth(name: SoundName, rate: number): Float32Array {
     }), Math.floor(rate * 0.2)), 0.55);
     case 'wind': return normalize(loopable(make(rate, 8, (t) =>
       lp2(lp(noise(), 320 + 160 * Math.sin(TAU * t / 8)), 500)), Math.floor(rate)), 0.5);
+    case 'step': { // 踩雪：一把细碎的咯吱声
+      const g = Array.from({ length: 16 }, () => ({ t: Math.random() * 0.13, a: 0.3 + Math.random() }));
+      return normalize(make(rate, 0.2, (t) => {
+        let e = 0;
+        for (const k of g) if (t > k.t) e += k.a * Math.exp(-(t - k.t) * 190);
+        return lp(noise(), 2600) * e + lp2(noise(), 260) * Math.exp(-t * 30) * 1.5;
+      }), 0.6);
+    }
+    case 'bark': return normalize(make(rate, 0.24, (t) => { // 锯齿声带加两个共振峰
+      const f = 330 + 260 * Math.sin(Math.min(1, t / 0.16) * Math.PI) + 12 * noise();
+      ph = (ph + f / rate) % 1;
+      const s = (ph * 2 - 1) * 0.8 + noise() * 0.35;
+      const a = lp(s, 1500), b = lp2(s, 420);
+      return Math.tanh((a - b * 0.7) * 3) * Math.min(1, t * 90) * Math.exp(-Math.max(0, t - 0.07) * 24);
+    }), 0.7);
+    case 'flop': return normalize(make(rate, 0.5, (t) => lp(noise(), 900 * Math.exp(-t * 5) + 120) * Math.exp(-t * 11) * 2 + lp2(noise(), 2400) * Math.exp(-t * 7) * 0.25), 0.7);
     case 'light': return normalize(make(rate, 0.3, (t) => {
       const n = noise();
       return (n - lp(n, 1800)) * Math.exp(-t * 13) * Math.min(1, t * 60);

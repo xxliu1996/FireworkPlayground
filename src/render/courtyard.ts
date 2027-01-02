@@ -8,7 +8,7 @@ import { fbm, groundHeight, noise, pathMask, pathX } from './terrain';
 const FONT = '"Kaiti SC","STKaiti","KaiTi",serif';
 export const HOOKS = [new THREE.Vector3(4.1, 2.58, -3.4), new THREE.Vector3(5.2, 2.58, -3.4), new THREE.Vector3(6.3, 2.58, -3.4)];
 /** 不能摆放烟花的区域：x, z, 半径 */
-export const BLOCKED: [number, number, number][] = [[-4.9, -6.2, 0.9], [7.6, -6.2, 0.8], [3.5, -3.4, 0.25], [6.9, -3.4, 0.25], [8.7, -2.6, 0.6]];
+export const BLOCKED: [number, number, number][] = [[-4.9, -6.2, 0.7], [7.6, -6.2, 0.8], [3.5, -3.4, 0.25], [6.9, -3.4, 0.25], [8.7, -2.6, 0.6], [3.05, -7.1, 0.75]];
 
 const mat4 = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, s = 1) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s, s));
@@ -379,26 +379,34 @@ export function buildCourtyard(assets: Assets) {
     g.computeVertexNormals();
     return g;
   };
-  B.at = mat4(-4.9, groundHeight(-4.9, -6.2), -6.2, 0, 0.75);
-  B.put(lump(0.52, 1.04, 0.9, 3), M.snow, mat4(0, 0.36, 0)); B.put(lump(0.34, 1, 0.94, 8), M.snow, mat4(0.02, 1.02, 0.01));
+  // 每块单独成组，挨了炮仗才能一样样掉下来
+  const snowman = { root: new THREE.Group(), body: new THREE.Group(), head: new THREE.Group(), nose: new THREE.Group(), scarf: new THREE.Group(), arms: new THREE.Group() };
+  snowman.root.position.set(-4.9, groundHeight(-4.9, -6.2), -6.2); snowman.root.rotation.y = 0.75;
+  const SB = new Builder(), SH = new Builder(), SN = new Builder(), SC = new Builder(), SA = new Builder(), NECK = 1.02;
+  SB.put(lump(0.52, 1.04, 0.9, 3), M.snow, mat4(0, 0.36, 0)); SH.put(lump(0.34, 1, 0.94, 8), M.snow, mat4(0.02, 1.02 - NECK, 0.01));
   const coal = new THREE.MeshStandardMaterial({ color: 0x14110f, roughness: 0.6 }), carrot = new THREE.MeshStandardMaterial({ color: 0xd9601c, roughness: 0.7 });
-  for (const s of [-1, 1]) B.put(new THREE.IcosahedronGeometry(0.032, 1), coal, mat4(s * 0.115, 1.12, 0.325, s, 1, 0));
-  for (let i = -2; i <= 2; i++) B.put(new THREE.IcosahedronGeometry(0.014, 0), coal, mat4(i * 0.045, 0.935 + i * i * 0.009, 0.345 - i * i * 0.006, i));
-  for (const y of [0.32, 0.5, 0.66]) B.put(new THREE.IcosahedronGeometry(0.028, 1), coal, mat4(0, y, 0.565 - Math.abs(y - 0.4) * 0.4, y * 9));
+  for (const s of [-1, 1]) SH.put(new THREE.IcosahedronGeometry(0.032, 1), coal, mat4(s * 0.115, 1.12 - NECK, 0.325, s, 1, 0));
+  for (let i = -2; i <= 2; i++) SH.put(new THREE.IcosahedronGeometry(0.014, 0), coal, mat4(i * 0.045, 0.935 - NECK + i * i * 0.009, 0.345 - i * i * 0.006, i));
+  for (const y of [0.32, 0.5, 0.66]) SB.put(new THREE.IcosahedronGeometry(0.028, 1), coal, mat4(0, y, 0.565 - Math.abs(y - 0.4) * 0.4, y * 9));
   const nose = new THREE.ConeGeometry(0.04, 0.27, 14, 8), np = nose.attributes.position!;
   for (let i = 0; i < np.count; i++) { const k = 1 + 0.1 * Math.sin(np.getY(i) * 95); np.setX(i, np.getX(i) * k); np.setZ(i, np.getZ(i) * k); }
-  B.put(nose, carrot, mat4(0, 1.03, 0.43, Math.PI / 2 + 0.08));
+  SN.put(nose, carrot, mat4(0, 0, 0, Math.PI / 2 + 0.08));
   const wool = new THREE.MeshStandardMaterial({ roughness: 1, map: canvasTex(128, 128, (g) => { g.fillStyle = '#a81d1b'; g.fillRect(0, 0, 128, 128); for (let y = 0; y < 128; y += 8) for (let x = 0; x < 128; x += 8) { g.fillStyle = (x + y) % 16 ? '#8a1413' : '#c23a30'; g.beginPath(); g.ellipse(x + 4, y + 4, 2.4, 4, 0.5, 0, 7); g.fill(); } }) });
   wool.map!.wrapS = wool.map!.wrapT = THREE.RepeatWrapping;
   const scarf = new THREE.TorusGeometry(0.265, 0.062, 12, 48).rotateX(Math.PI / 2).scale(1, 0.85, 1), su = scarf.attributes.uv!;
   for (let i = 0; i < su.count; i++) su.setXY(i, su.getX(i) * 12, su.getY(i) * 3);
-  B.put(scarf, wool, mat4(0, 0.79, 0, 0.06));
-  B.box(0.12, 0.44, 0.035, 0.13, 0.6, 0.44, wool, 0.13, new THREE.Euler(-0.18, 0.2, 0.08));
+  SC.put(scarf, wool, mat4(0, 0.79, 0, 0.06));
+  SC.box(0.12, 0.44, 0.035, 0.13, 0.6, 0.44, wool, 0.13, new THREE.Euler(-0.18, 0.2, 0.08));
   for (const s of [-1, 1]) {
     const c = new THREE.CatmullRomCurve3([new THREE.Vector3(s * 0.42, 0.55, 0.05), new THREE.Vector3(s * 0.66, 0.72, 0.1), new THREE.Vector3(s * 0.88, 0.8, 0.06)]);
-    B.put(new THREE.TubeGeometry(c, 8, 0.014, 6), M.bark);
-    B.put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(s * 0.7, 0.735, 0.1), new THREE.Vector3(s * 0.8, 0.92, 0.12)]), 4, 0.008, 5), M.bark);
+    SA.put(new THREE.TubeGeometry(c, 8, 0.014, 6), M.bark);
+    SA.put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(s * 0.7, 0.735, 0.1), new THREE.Vector3(s * 0.8, 0.92, 0.12)]), 4, 0.008, 5), M.bark);
   }
+  SB.build(snowman.body); SH.build(snowman.head); SN.build(snowman.nose); SC.build(snowman.scarf); SA.build(snowman.arms);
+  for (const [g, y] of [[snowman.scarf, 0.79], [snowman.arms, 0.7]] as const) { g.children.forEach((c) => { c.position.y = -y; }); g.position.y = y; } // 绕自己的中心翻滚
+  snowman.head.position.y = NECK; snowman.nose.position.set(0, 1.03, 0.43);
+  snowman.root.add(snowman.body, snowman.head, snowman.nose, snowman.scarf, snowman.arms);
+  root.add(snowman.root);
   B.at.identity();
   B.build(root);
 
@@ -514,13 +522,18 @@ export function buildCourtyard(assets: Assets) {
   }));
   flakes.frustumCulled = false; root.add(flakes);
 
+  let swing = 0, before = 0;
   return {
-    root, sky, redrawShadows() { moonLight.shadow.needsUpdate = true; },
+    root, sky, snowman, snow: M.snow,
+    /** 爆炸的气浪：灯笼跟着晃 */
+    jolt(k: number) { swing = Math.min(1, swing + k * 0.9); },
+    redrawShadows() { moonLight.shadow.needsUpdate = true; },
     update(t: number, pixelRatio: number) {
       const u = (flakes.material as THREE.ShaderMaterial).uniforms;
       u.t!.value = t; u.px!.value = pixelRatio;
       (sky.material as THREE.ShaderMaterial).uniforms.t!.value = t;
-      lanterns.forEach((l, i) => { l.rotation.z = Math.sin(t * 0.9 + i * 1.7) * 0.05; l.rotation.x = Math.sin(t * 0.7 + i) * 0.03; });
+      swing *= Math.exp(-0.75 * Math.max(0, t - before)); before = t;
+      lanterns.forEach((l, i) => { l.rotation.z = Math.sin(t * 0.9 + i * 1.7) * 0.05 + Math.sin(t * 5.2 + i * 1.3) * 0.42 * swing; l.rotation.x = Math.sin(t * 0.7 + i) * 0.03; });
     },
   };
 }

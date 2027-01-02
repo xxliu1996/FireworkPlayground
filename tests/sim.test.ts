@@ -11,6 +11,10 @@ import { FlashLimiter, LightPool } from '../src/render/LightPool';
 import { World } from '../src/fireworks/world';
 import { CATALOG } from '../src/fireworks/catalog';
 import { Windmill } from '../src/fireworks/barrages';
+import { Lighter, Luck } from '../src/fireworks/Hands';
+import { Fountain, Rocket } from '../src/fireworks/items';
+import { Dog, Snowman } from '../src/fireworks/Yardlife';
+import { ball, blend, sculpt } from '../src/render/sculpt';
 import { BURSTS, burst } from '../src/fireworks/bursts';
 import * as THREE from 'three';
 
@@ -32,6 +36,67 @@ describe('弹道', () => {
     const t = landingTime(0.4, 7, 0.5, 1, 5);
     expect(t).toBeLessThan(5);
     expect(positionAt({ x: 0, y: 0.4, z: 0 }, 0, 7, 0, 0.5, 1, t).y).toBeCloseTo(0, 2);
+  });
+});
+
+describe('点火', () => {
+  const run = (w: World, sec: number, f: (dt: number) => void) => { for (let i = 0; i < sec * 60; i++) { w.update(1 / 60); f(1 / 60); } };
+  it('香头贴上去烤一会儿引线才着，没走到跟前不会着', () => {
+    const w = world(), f = new Fountain(w), l = new Lighter(w), cam = new THREE.PerspectiveCamera();
+    f.group.position.set(0, 0, -3); cam.position.set(0, 0.9, -2.1);
+    l.begin(f); let lit = 0;
+    run(w, 3, (dt) => { if (l.update(dt, cam, false)) lit++; }); expect(lit).toBe(0);
+    run(w, 0.3, (dt) => { if (l.update(dt, cam, true)) lit++; }); expect(lit).toBe(0);
+    run(w, 2.5, (dt) => { if (l.update(dt, cam, true)) lit++; }); expect(lit).toBe(1);
+  });
+  it('哑火之后还能再点，第二次会响', () => {
+    const w = world(), f = new Fountain(w); let duds = 0; w.onDud = () => { duds++; };
+    f.mishap = 'dud'; f.ignite(true);
+    run(w, 4, (dt) => f.update(dt)); expect([f.state, duds]).toEqual(['idle', 1]);
+    expect(f.ignite(true)).toBe(true); run(w, 4, (dt) => f.update(dt)); expect(f.state).toBe('burning');
+  });
+  it('乱飞的窜天猴也会炸完，不钻地', () => {
+    for (let k = 0; k < 20; k++) {
+      const w = world(), f = new Rocket(w); seed(k); f.mishap = 'wild'; f.ignite(true);
+      let low = 9; run(w, 6, (dt) => { f.update(dt); if (f.state === 'burning') low = Math.min(low, (f as unknown as { pos: THREE.Vector3 }).pos.y); });
+      expect(f.state).toBe('spent'); expect(low).toBeGreaterThan(-0.05);
+    }
+  });
+  it('头三次亲手点不出岔子', () => {
+    const l = new Luck(() => 0); expect([1, 2, 3, 4].map(() => l.next(false))).toEqual([undefined, undefined, undefined, 'dud']);
+    expect(new Luck(() => 0.2).next(true)).toBeUndefined();
+  });
+});
+
+describe('院子', () => {
+  const parts = () => { const g = () => new THREE.Group(), p = { root: g(), body: g(), head: g(), nose: g(), scarf: g(), arms: g() }; p.root.add(p.body, p.head, p.nose, p.scarf, p.arms); return p; };
+  it('雪人挨几下才散，过一会儿自己堆回来', () => {
+    const w = world(), p = parts(), s = new Snowman(w, p, new THREE.MeshBasicMaterial()), hit = { x: 0.5, y: 0.5, z: 0 };
+    expect(s.touches(hit)).toBe(true);
+    s.bang({ x: 9, y: 0, z: 0 }, 5); expect(s.hurt).toBe(0); // 远处再响也没事
+    let n = 0; while (s.stage < 3 && n < 20) { s.bang(hit, 0.25); n++; }
+    expect(n).toBeGreaterThan(2); expect(n).toBeLessThan(7); expect(p.body.visible).toBe(false); expect(s.touches(hit)).toBe(false);
+    for (let i = 0; i < 60 * 27; i++) { w.update(1 / 60); s.update(1 / 60); }
+    expect(s.stage).toBe(0); expect(p.body.visible).toBe(true); expect(p.root.scale.x).toBeCloseTo(1, 2);
+  });
+  it('狗听见大响躲进窝，安静了才出来', () => {
+    const w = world(), d = new Dog(w), go = (s: number) => { for (let i = 0; i < s * 60; i++) { w.update(1 / 60); d.update(1 / 60); } };
+    d.hear(0.02, { x: 0, y: 0, z: 0 }); go(1); expect(d.state).toBe('out');
+    d.hear(0.5, { x: 0, y: 0, z: 0 }); go(2); expect(d.state).toBe('hiding');
+    d.hear(0.5, { x: 0, y: 0, z: 0 }); go(5); expect(d.state).toBe('hiding');
+    go(8); expect(d.state).toBe('out');
+  });
+  it('雕出来的曲面是封闭的，法线朝外', () => {
+    const g = sculpt(blend(0.1, ball([0, 0, 0], [0.3, 0.3, 0.3]), ball([0.3, 0, 0], [0.2, 0.2, 0.2])), [-0.4, -0.4, -0.4], [0.6, 0.4, 0.4], 0.05, () => 0xffffff), ix = g.index!, p = g.attributes.position!, n = g.attributes.normal!;
+    const edge = new Map<string, number>(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), m = new THREE.Vector3(); let out = 0;
+    for (let i = 0; i < ix.count; i += 3) {
+      const t = [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)] as const;
+      for (let k = 0; k < 3; k++) { const e = [t[k]!, t[(k + 1) % 3]!]; edge.set(e.join(), (edge.get(e.join()) ?? 0) + 1); }
+      a.fromBufferAttribute(p, t[0]); b.fromBufferAttribute(p, t[1]).sub(a); c.fromBufferAttribute(p, t[2]).sub(a); m.fromBufferAttribute(n, t[0]);
+      if (b.cross(c).dot(m) > 0) out++;
+    }
+    expect([...edge.keys()].every((e) => edge.has(e.split(',').reverse().join()))).toBe(true);
+    expect(out / (ix.count / 3)).toBeGreaterThan(0.97);
   });
 });
 

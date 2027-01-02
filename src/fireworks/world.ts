@@ -18,18 +18,24 @@ export class World {
   readonly plumes: PlumeSystem;
   readonly eye = { x: 0, y: 1.65, z: 6.2 };
   onHeat: (p: P3, radius: number) => void = () => {};
+  /** 近处炸了一下；power 大约 0.1 是小炮，1 是大响 */
+  onBang: (p: P3, power: number) => void = () => {};
+  onDud: (it: object) => void = () => {};
+  /** 扔出去的东西有没有砸中院子里的摆设 */
+  solid: (p: P3) => boolean = () => false;
   private queue: { at: number; fn: () => void }[] = [];
 
   constructor(
     readonly sparks: SparkSystem, readonly smoke: SmokeSystem,
     readonly debris: Debris, readonly lights: LightPool, public sound: Sound,
   ) {
-    this.plumes = new PlumeSystem(lights);}
+    this.plumes = new PlumeSystem(lights);
+  }
 
   after(sec: number, fn: () => void) { this.queue.push({ at: this.time + sec, fn }); }
   /** 点燃附近的引线 */
   heat(p: P3, radius: number) { this.onHeat(p, radius); }
-  shake(p: P3, power: number) { this.tremor = Math.min(1, this.tremor + power / (1 + (Math.hypot(p.x - this.eye.x, p.y - this.eye.y, p.z - this.eye.z) / 6) ** 2)); }
+  shake(p: P3, power: number) { this.onBang(p, power); this.tremor = Math.min(1, this.tremor + power / (1 + (Math.hypot(p.x - this.eye.x, p.y - this.eye.y, p.z - this.eye.z) / 6) ** 2)); }
   lookUp(sec: number, pitch = 0.42) { this.skyPitch = pitch; this.skyUntil = Math.max(this.skyUntil, this.time + sec); }
 
   update(dt: number) {
