@@ -118,15 +118,18 @@ async function wish({ page, shot, go, hold, ok }, tall) {
   const link = await page.inputValue('#wish-url'); ok(/#w=[\w-]+$/.test(link), '链接不对 ' + link); await shot('link');
   // 对方打开
   await page.goto(link.replace('#', '?debug&calm&seed=7#'));
-  await page.waitForSelector('#start:enabled'); ok((await page.textContent('#intro-title')) === '妈妈 亲启' && (await page.textContent('#intro-sub')).includes('小明'), '开场没写是谁送的'); await shot('open');
+  await page.waitForSelector('#start:enabled'); ok((await page.textContent('#intro-title')) === '妈妈 亲启' && (await page.textContent('#intro-sub')).includes('小明'), '开场没写是谁送的'); ok(/Milman.*MacLeod/.test(await page.textContent('#intro-credit')), '没注明音乐来源'); await shot('open');
   await tap('#start'); await page.waitForSelector('#intro', { state: 'hidden' }); await page.waitForTimeout(900);
   ok(await fp(() => window.__fp.music.time > 0), '音乐没响'); await hold();
+  // 抬完头以后，每一帧的镜头都该一动不动
+  await fp(() => { const f = window.__fp, m = (window.__tilt = { min: 9, max: -9, n: 0 }), old = f.camera.updateMatrixWorld; f.camera.updateMatrixWorld = function (...a) { if (f.show?.t > 16) for (const v of [this.rotation.x + this.rotation.y * 3 + this.rotation.z * 7]) { m.min = Math.min(m.min, v); m.max = Math.max(m.max, v); m.n++; } return old.apply(this, a); }; });
   const to = async (t) => { const now = await fp(() => window.__fp.show.t); await go(t - now); };
   ok(!(await page.isVisible('#hud')), '看祝福时不该有菜单');
   for (const t of [4, 12.6, 26.8, 30.8, 46.2, 60.8, 65.2, 68, 71, 74.2, 78.6, 90.2, 98.3, 112, 151.9, 160.6]) { await to(t); await shot('t' + t); }
+  ok(await fp(() => window.__tilt.max - window.__tilt.min < 1e-6 && window.__tilt.n > 5000), '镜头没稳住');
   const n = await fp(() => window.__fp.items.length); await page.mouse.click(200, 400); ok(await fp(() => window.__fp.items.length) === n, '看祝福时误放了烟花');
   await to(164.1).catch(() => {}); await page.waitForSelector('#ending:not([hidden])'); await page.waitForTimeout(1000);
-  ok((await page.textContent('#ending-text')).startsWith('<b>不能回家先放场'), '祝福语没按原文显示'); ok((await page.textContent('#ending-credit')).includes('CC BY'), '没注明音乐来源'); await shot('ending');
+  ok((await page.textContent('#ending-text')).startsWith('<b>不能回家先放场'), '祝福语没按原文显示'); await shot('ending');
   await tap('#ending-play'); ok(await page.isVisible('#hud') && await fp(() => window.__fp.items.length === 0 && !location.hash && window.__fp.music.id === 'shenyang'), '没回到院子');
   // 院子里预览另一套
   await tap('#open-wish'); await page.selectOption('#wish-music', 'shenyang'); await tap('#wish-try'); for (const t of [17.5, 48, 60.7]) { await to(t); await shot('s' + t); }

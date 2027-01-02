@@ -9,6 +9,8 @@ export function credit(id: string): Node[] {
   const t = TRACKS.find((x) => x.id === id);
   return t ? [`音乐：${t.name}，`, link(t.by, t.source), '，', link(t.license, t.licenseUrl)].map((x) => (typeof x === 'string' ? document.createTextNode(x) : x)) : [];
 }
+/** 祝福里用到的曲子：日出放完会接着放 Shenyang */
+export const showCredit = (music: string): Node[] => (music === 'zarathustra' ? [...credit(music), el('br'), ...credit('shenyang')] : credit(music));
 
 const TEXTS = ['新的一年，平平安安，顺顺利利。', '愿你岁岁常欢愉，年年皆胜意。', '不能回家陪你，先放一场烟花给你看。', '过去一年辛苦了，新年一起发财！'];
 const box = (id: string) => $<HTMLInputElement>(id);
@@ -23,7 +25,7 @@ export function wireWish(hud: Hud, preview: (w: Wish) => void) {
   const read = () => tidy({ to: box('wish-to').value, from: box('wish-from').value, text: box('wish-text').value, sky: box('wish-sky').value, music: box('wish-music').value });
   const url = () => location.origin + location.pathname + encode(read());
   const note = $('wish-note');
-  const stale = () => { $('wish-out').hidden = true; note.textContent = ''; $('wish-credit').replaceChildren(...credit(box('wish-music').value)); };
+  const stale = () => { $('wish-out').hidden = true; note.textContent = ''; $('wish-credit').replaceChildren(...showCredit(box('wish-music').value)); };
   $('wish-form').oninput = stale; stale();
   const shown = () => { box('wish-url').value = url(); $('wish-out').hidden = false; };
   const copy = async () => {

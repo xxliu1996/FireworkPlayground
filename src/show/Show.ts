@@ -37,9 +37,9 @@ const crown = (at: number, big = 2.1): Cue[] => [
 function falls(at: number, dur: number): Cue {
   return [at, ({ world: w, tall }) => {
     const wide = tall ? 18 : 42, n = tall ? 130 : 260;
-    const star: SparkStyle = { life: 3.1, drag: 1.1, size: 0.1, trail: 0.3, grav: 0.5, flicker: 0.3, from: [7, 4, 1.3], to: [3.4, 1, 0.14] };
+    const star: SparkStyle = { life: 3.8, drag: 0.9, size: 0.1, trail: 0.32, grav: 0.52, flicker: 0.3, from: [7, 4, 1.3], to: [3.4, 1, 0.14] };
     // 一段一段地续，不然会被后面的烟花顶掉
-    for (let t = 0; t < dur; t += 0.25) w.after(t, () => { for (let i = 0; i < n; i++) w.sparks.emit({ x: range(-wide, wide), y: 15 + range(-0.15, 0.15), z: -40 }, range(-0.6, 0.6), range(-2, 0.8), range(-0.5, 0.5), star, range(0, 0.25), range(0.45, 1.15), range(0.5, 1.4)); });
+    for (let t = 0; t < dur; t += 0.25) w.after(t, () => { for (let i = 0; i < n; i++) w.sparks.emit({ x: range(-wide, wide), y: 29 + range(-0.15, 0.15), z: -40 }, range(-0.6, 0.6), range(-2, 0.8), range(-0.5, 0.5), star, range(0, 0.25), range(0.45, 1.15), range(0.5, 1.4)); });
     w.sound.play('crackle', { x: 0, y: 12, z: -40 }, { gain: 0.9, rate: 0.7 });
   }];
 }
@@ -104,12 +104,15 @@ export function program(music: string, text: string): { cues: Cue[]; end: number
 
 export class Show {
   t = 0;
+  /** 镜头从第几秒开始抬；整场只抬这一次 */
+  readonly tilt: number;
   private next = 0;
   private from = 0;
   private plan;
   private stage: Stage;
   constructor(music: string, text: string, stage: Stage, private done: () => void) {
     this.plan = program(music, text);
+    this.tilt = music === 'zarathustra' ? 9 : 2.5;
     this.stage = { ...stage, song: (id) => { this.from = this.t; stage.song(id); } };
   }
   /** heard 是这首曲子放到的秒数：烟花快了就等等，慢了就赶上 */

@@ -19,7 +19,7 @@ import { LightPool } from './render/LightPool';
 import { SmokeSystem } from './render/SmokeSystem';
 import { SparkSystem } from './render/SparkSystem';
 import { PHONE, $, Hud, loadSettings, type Settings } from './ui/hud';
-import { credit, wireMusic, wireWish } from './ui/wishes';
+import { showCredit, wireMusic, wireWish } from './ui/wishes';
 import { Show } from './show/Show';
 import { addressee, columns, decode, spring, type Wish } from './show/wish';
 
@@ -314,6 +314,8 @@ world.onDud = (it) => {
 
 // ───────── 视角
 const look = { yaw: 0, pitch: 0.02, home: 0.02, auto: true };
+/** 看祝福时的镜头：先看地上，慢慢抬起来，然后就不动了。不听各个烟花的，不然仰角来回变 */
+const SHOW_PITCH = 0.47, rise = { k: 0, from: 0 };
 function cancelLookUp() { world.skyUntil = 0; look.auto = true; }
 function turn(dx: number, dy: number) {
   look.yaw += dx;
@@ -347,9 +349,12 @@ function updateLook(dt: number) {
   const jog = running > 0 ? Math.min(1, walked / dt / 2.5) * Math.min(1, running * 3) : 0;
   Object.assign(world.eye, { x: camera.position.x, y: camera.position.y, z: camera.position.z });
   const sky = world.skyUntil > world.time;
-  if (look.auto) look.pitch += ((sky ? world.skyPitch : look.home) - look.pitch) * (1 - Math.exp(-(lighter.target ? 6 : sky ? 2 : 1.6) * dt));
+  if (show) {
+    if (look.auto && show.t < show.tilt) { look.pitch += (0.02 - look.pitch) * (1 - Math.exp(-1.6 * dt)); rise.k = 0; rise.from = look.pitch; }
+    else if (look.auto) { rise.k = Math.min(1, rise.k + dt / 5); look.pitch = rise.from + (SHOW_PITCH - rise.from) * rise.k ** 3 * (rise.k * (rise.k * 6 - 15) + 10); }
+  } else if (look.auto) look.pitch += ((sky ? world.skyPitch : look.home) - look.pitch) * (1 - Math.exp(-(lighter.target ? 6 : sky ? 2 : 1.6) * dt));
   else if (!sky) { look.auto = true; look.home = look.pitch; }
-  const q = settings.reduceFlash ? 0 : world.tremor * 0.011, a = world.time * 71;
+  const q = settings.reduceFlash || show ? 0 : world.tremor * 0.011, a = world.time * 71;
   camera.rotation.set(look.pitch + Math.sin(a) * q + Math.abs(Math.sin(world.time * 11)) * 0.022 * jog, look.yaw + Math.sin(a * 1.31 + 2) * q, Math.sin(a * 0.83 + 4) * q * 0.6 + Math.sin(world.time * 11) * 0.016 * jog);
   camera.updateMatrixWorld();
   Object.assign(audio.listener, camera.position, { rightX: Math.cos(look.yaw), rightZ: -Math.sin(look.yaw) });
@@ -728,7 +733,6 @@ function endShow() {
     return [...letter.querySelectorAll('b, span, i, small')].some((e) => { const q = e.getBoundingClientRect(); return q.width > 0 && (q.left < r.left + 8 || q.right > r.right - 8 || q.top < r.top + 8 || q.bottom > r.bottom - 8); });
   };
   for (let px = parseFloat(getComputedStyle(letter).fontSize); px > 12 && spills(); ) letter.style.fontSize = `${--px}px`;
-  $('ending-credit').replaceChildren(...credit(wish.music), ...(wish.music === 'zarathustra' ? [document.createElement('br'), ...credit('shenyang')] : []));
   $('ending-play').textContent = preview ? '回院子' : '我也来放烟花';
   $('ending-write').textContent = preview ? '回去改改、发出去' : '我也写一份祝福';
   $('ending-play').focus({ preventScroll: true });
@@ -751,7 +755,7 @@ if (received) {
   document.body.classList.add('received');
   $('intro-title').textContent = addressee(received) ? `${addressee(received)} 亲启` : '新春贺帖';
   $('intro-sub').textContent = received.from ? `${received.from} 恭贺新春，备了一场烟花` : '恭贺新春，备了一场烟花';
-  $('intro-credit').replaceChildren(...credit(received.music));
+  $('intro-credit').replaceChildren(...showCredit(received.music));
 }
 
 // 仅供自动化测试读取状态
