@@ -207,3 +207,5 @@ ol.steps h4::before { content: counter(n) ". "; }
   #library { padding-right: 20px; bottom: 212px; } #library-grid { height: calc(100vh - 430px); } #card.docked { display: none; }
   #coach li:not(.now, .skip) { display: none; }
 }
+@media (max-height: 740px) { #card.docked #stage { height: 200px; } }
+@media (max-width: 900px) { .side { min-height: 62px; } }
