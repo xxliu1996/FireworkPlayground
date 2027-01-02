@@ -10,7 +10,7 @@ import { Debris } from '../src/render/Debris';
 import { FlashLimiter, LightPool } from '../src/render/LightPool';
 import { World } from '../src/fireworks/world';
 import { CATALOG } from '../src/fireworks/catalog';
-import { decode, encode, tidy } from '../src/show/wish';
+import { addressee, columns, decode, encode, spring, tidy } from '../src/show/wish';
 import { Windmill } from '../src/fireworks/barrages';
 import { Lighter, Luck } from '../src/fireworks/Hands';
 import { Fountain, Rocket } from '../src/fireworks/items';
@@ -214,5 +214,11 @@ describe('祝福链接', () => {
     for (const h of ['', '#w=', '#w=!!!!', '#w=AAAAAAAA', '#w=eyJhIjoxfQ', '#x=1']) expect(decode(h)).toBeUndefined();
     const t = tidy({ to: 'x'.repeat(99), from: 3, text: 'a\u202eb\nc', sky: ' 一 二三四五六', music: '../evil' });
     expect(t).toEqual({ to: 'x'.repeat(12), from: '', text: 'a b c', sky: '一二三四', music: 'zarathustra' });
+  });
+  it('抬头、分列、干支年', () => {
+    expect(addressee({ ...w, to: '妈妈：' })).toBe('妈妈');
+    expect(columns('新的一年，平平安安，顺顺利利。')).toEqual(['新的一年', '平平安安', '顺顺利利']);
+    expect(columns('没有标点的一段话')).toEqual(['没有标点的一段话']);
+    expect(spring(new Date(2027, 0, 2))).toBe('丁未新春'); expect(spring(new Date(2026, 11, 31))).toBe('丁未新春');
   });
 });

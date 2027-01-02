@@ -26,3 +26,16 @@ export function decode(hash: string): Wish | undefined {
     return tidy({ to: a[0], from: a[1], text: a[2], sky: a[3], music: a[4] });
   } catch { return; }
 }
+
+/** 抬头里自带的标点去掉，免得写出“妈妈：：” */
+export const addressee = (w: Wish) => w.to.replace(/[：:，,。！!、\s]+$/u, '');
+/** 竖着写时一句一列，列尾的逗号句号省掉；句子太多太长就返回一整段，自动换列 */
+export function columns(text: string): string[] {
+  const parts = (text.match(/[^，。！？；、,!?;]+[，。！？；、,!?;]*/gu) ?? [text]).map((x) => x.trim().replace(/[，。；、,;]+$/u, '')).filter(Boolean);
+  return parts.length > 1 && parts.length <= 5 && parts.every((x) => [...x].length <= 11) ? parts : [text];
+}
+/** 落款用的干支年。下半年写的算下一个春节 */
+export function spring(now: Date): string {
+  const y = now.getFullYear() + (now.getMonth() > 6 ? 1 : 0) - 4;
+  return `${'甲乙丙丁戊己庚辛壬癸'[y % 10]}${'子丑寅卯辰巳午未申酉戌亥'[y % 12]}新春`;
+}

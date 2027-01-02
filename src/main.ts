@@ -21,7 +21,7 @@ import { SparkSystem } from './render/SparkSystem';
 import { PHONE, $, Hud, loadSettings, type Settings } from './ui/hud';
 import { credit, wireMusic, wireWish } from './ui/wishes';
 import { Show } from './show/Show';
-import { decode, type Wish } from './show/wish';
+import { addressee, columns, decode, spring, type Wish } from './show/wish';
 
 const params = new URLSearchParams(location.search);
 
@@ -57,7 +57,7 @@ scene.fog = new THREE.FogExp2(0x0d1426, 0.0085);
   scene.environmentIntensity = 1.6;
   pm.dispose();
 }
-const lights = new LightPool(), smoke = new SmokeSystem(lights), sparks = new SparkSystem(), debris = new Debris(), audio = new AudioEngine(), music = new Music(audio);
+const lights = new LightPool(), smoke = new SmokeSystem(lights), sparks = new SparkSystem(98304), debris = new Debris(), audio = new AudioEngine(), music = new Music(audio);
 scene.add(yard.root, lights.group, smoke.mesh, sparks.mesh, debris.group);
 // 院子里的活物也听得见每一声响
 const world: World = new World(sparks, smoke, debris, lights, {
@@ -692,7 +692,6 @@ start.onclick = () => {
 };
 
 // ───────── 祝福：自动放一场，放完亮出贺卡
-const greetLine = (w: Wish) => (w.to ? `给 ${w.to}` : '给你');
 let cast: Firework[] = [], showing: { wish: Wish; preview: boolean } | undefined;
 function clearCast() { for (const it of cast) if (items.includes(it)) remove(it); cast = []; }
 function startShow(wish: Wish, preview: boolean) {
@@ -700,7 +699,7 @@ function startShow(wish: Wish, preview: boolean) {
   if (lighter.target) { lighter.end(); lightFrom = undefined; }
   showing = { wish, preview };
   $('hud').hidden = true; $('ending').hidden = true; $('show').hidden = false;
-  $('show-to').textContent = greetLine(wish); $('show-from').textContent = wish.from ? `${wish.from} 请你看一场烟花` : '请你看一场烟花';
+  $('show-to').textContent = addressee(wish) ? `${addressee(wish)}，新年好` : '新年好'; $('show-from').textContent = `${wish.from} 恭贺新春`.trim();
   const act = (it: Firework, e: Entry) => { scene.add(it.group); items.push(it); entries.set(it, e); cast.push(it); redrawShadows(); it.ignite(); };
   const find = (id: string) => CATALOG.find((e) => e.id === id)!;
   show = new Show(wish.music, wish.sky, {
@@ -709,6 +708,7 @@ function startShow(wish: Wish, preview: boolean) {
     crackers() {
       HOOKS.forEach((h, i) => { if (hooked.get(i)) return; const e = find('crackers'), it = e.create!(world); it.group.position.copy(h); hooked.set(i, it); act(it, e); });
     },
+    song(id) { music.stop(0.3); music.play(id, false); },
   }, endShow);
   music.stop(0); music.play(wish.music, false);
 }
@@ -717,8 +717,18 @@ function endShow() {
   const { wish, preview } = showing;
   show = undefined; cancelLookUp(); music.stop(3);
   $('show').hidden = true; $('ending').hidden = false;
-  $('ending-to').textContent = greetLine(wish); $('ending-text').textContent = wish.text || wish.sky; $('ending-from').textContent = wish.from;
-  $('ending-credit').replaceChildren(...credit(wish.music));
+  const body = wish.text || wish.sky;
+  $('ending-to').textContent = addressee(wish) ? `${addressee(wish)}：` : ''; $('ending-from').textContent = wish.from; $('ending-year').textContent = spring(new Date());
+  $('ending-text').replaceChildren(...columns(body).map((t) => { const c = document.createElement('span'); c.textContent = t; return c; }));
+  // 外文竖着不好认，改成横写；字多就写小一点，还放不下就再小，直到都在框里
+  const letter = $('letter'); letter.style.fontSize = '';
+  letter.className = `letter${(body.match(/[a-z]/gi)?.length ?? 0) > body.length / 2 ? ' flat' : ''}${body.length > 34 ? ' small' : ''}`;
+  const spills = () => {
+    const r = letter.getBoundingClientRect();
+    return [...letter.querySelectorAll('b, span, i, small')].some((e) => { const q = e.getBoundingClientRect(); return q.width > 0 && (q.left < r.left + 8 || q.right > r.right - 8 || q.top < r.top + 8 || q.bottom > r.bottom - 8); });
+  };
+  for (let px = parseFloat(getComputedStyle(letter).fontSize); px > 12 && spills(); ) letter.style.fontSize = `${--px}px`;
+  $('ending-credit').replaceChildren(...credit(wish.music), ...(wish.music === 'zarathustra' ? [document.createElement('br'), ...credit('shenyang')] : []));
   $('ending-play').textContent = preview ? '回院子' : '我也来放烟花';
   $('ending-write').textContent = preview ? '回去改改、发出去' : '我也写一份祝福';
   $('ending-play').focus({ preventScroll: true });
@@ -739,8 +749,8 @@ wireMusic(hud, (f) => music.own(f));
 addEventListener('hashchange', () => { if (decode(location.hash)) location.reload(); });
 if (received) {
   document.body.classList.add('received');
-  $('intro-title').textContent = greetLine(received);
-  $('intro-sub').textContent = received.from ? `${received.from} 请你看一场烟花` : '有人请你看一场烟花';
+  $('intro-title').textContent = addressee(received) ? `${addressee(received)} 亲启` : '新春贺帖';
+  $('intro-sub').textContent = received.from ? `${received.from} 恭贺新春，备了一场烟花` : '恭贺新春，备了一场烟花';
   $('intro-credit').replaceChildren(...credit(received.music));
 }
 

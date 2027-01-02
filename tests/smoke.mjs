@@ -112,24 +112,24 @@ async function wish({ page, shot, go, hold, ok }, tall) {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
   ok(await fp(() => window.__fp.music.id) === 'shenyang', '进院子应有背景音乐');
   await tap('#open-wish'); await shot('form');
-  await page.fill('#wish-to', '妈妈'); await page.fill('#wish-from', '小明'); await page.fill('#wish-text', '<b>不能回家陪你</b>，先放一场烟花给你看。');
+  await page.fill('#wish-to', '妈妈'); await page.fill('#wish-from', '小明'); await page.fill('#wish-text', '<b>不能回家，先放场烟花给你看。');
   await page.locator('#wish-skies button').nth(2).click();
   await page.locator('#wish-form button.main').click(); await page.waitForSelector('#wish-out:not([hidden])');
   const link = await page.inputValue('#wish-url'); ok(/#w=[\w-]+$/.test(link), '链接不对 ' + link); await shot('link');
   // 对方打开
   await page.goto(link.replace('#', '?debug&calm&seed=7#'));
-  await page.waitForSelector('#start:enabled'); ok((await page.textContent('#intro-title')) === '给 妈妈' && (await page.textContent('#intro-sub')).includes('小明'), '开场没写是谁送的'); await shot('open');
+  await page.waitForSelector('#start:enabled'); ok((await page.textContent('#intro-title')) === '妈妈 亲启' && (await page.textContent('#intro-sub')).includes('小明'), '开场没写是谁送的'); await shot('open');
   await tap('#start'); await page.waitForSelector('#intro', { state: 'hidden' }); await page.waitForTimeout(900);
   ok(await fp(() => window.__fp.music.time > 0), '音乐没响'); await hold();
   const to = async (t) => { const now = await fp(() => window.__fp.show.t); await go(t - now); };
   ok(!(await page.isVisible('#hud')), '看祝福时不该有菜单');
-  for (const t of [4, 15, 27, 31.5, 38, 46.5, 65, 67.3, 74.5, 90.2, 98.8]) { await to(t); await shot('t' + t); }
+  for (const t of [4, 12.6, 26.8, 30.8, 46.2, 60.8, 65.2, 68, 71, 74.2, 78.6, 90.2, 98.3, 112, 151.9, 160.6]) { await to(t); await shot('t' + t); }
   const n = await fp(() => window.__fp.items.length); await page.mouse.click(200, 400); ok(await fp(() => window.__fp.items.length) === n, '看祝福时误放了烟花');
-  await to(102.6).catch(() => {}); await page.waitForSelector('#ending:not([hidden])'); await page.waitForTimeout(1000);
-  ok((await page.textContent('#ending-text')).startsWith('<b>不能'), '祝福语没按原文显示'); ok((await page.textContent('#ending-credit')).includes('CC BY'), '没注明音乐来源'); await shot('ending');
+  await to(164.1).catch(() => {}); await page.waitForSelector('#ending:not([hidden])'); await page.waitForTimeout(1000);
+  ok((await page.textContent('#ending-text')).startsWith('<b>不能回家先放场'), '祝福语没按原文显示'); ok((await page.textContent('#ending-credit')).includes('CC BY'), '没注明音乐来源'); await shot('ending');
   await tap('#ending-play'); ok(await page.isVisible('#hud') && await fp(() => window.__fp.items.length === 0 && !location.hash && window.__fp.music.id === 'shenyang'), '没回到院子');
   // 院子里预览另一套
-  await tap('#open-wish'); await page.selectOption('#wish-music', 'shenyang'); await tap('#wish-try'); for (const t of [17.5, 25, 38.5, 60.7]) { await to(t); await shot('s' + t); }
+  await tap('#open-wish'); await page.selectOption('#wish-music', 'shenyang'); await tap('#wish-try'); for (const t of [17.5, 48, 60.7]) { await to(t); await shot('s' + t); }
   await tap('#show-skip'); await tap('#ending-write'); ok(await page.isVisible('#wish-form'), '没回到写祝福'); await tap('#sheet [data-page=music]'); await shot('music');
   await page.locator('.track input[value=none]').click(); ok(await fp(() => window.__fp.music.id) === 'none', '音乐没关掉');
 }

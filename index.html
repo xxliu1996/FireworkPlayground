@@ -88,9 +88,11 @@
   </section>
   <section id="ending" aria-label="贺卡" hidden>
     <div class="paper">
-      <b id="ending-to"></b>
-      <p id="ending-text"></p>
-      <i id="ending-from"></i>
+      <div class="letter" id="letter">
+        <b id="ending-to"></b>
+        <p id="ending-text"></p>
+        <div id="ending-sign"><i id="ending-from"></i><small id="ending-year"></small></div>
+      </div>
       <div class="acts"><button id="ending-play" class="main"></button><button id="ending-write"></button><button id="ending-again">再看一遍</button></div>
       <small id="ending-credit"></small>
     </div>
@@ -171,7 +173,7 @@
       <h3>写祝福</h3>
       <p>写好后发个链接，对方点开就能看一场自动放的烟花，你写的字会在天上炸开。</p>
       <form id="wish-form" autocomplete="off">
-        <div class="two"><label>给谁<input id="wish-to" placeholder="妈妈"></label><label>落款<input id="wish-from" placeholder="小明"></label></div>
+        <div class="two"><label>给谁<input id="wish-to" placeholder="亲爱的妈妈"></label><label>落款<input id="wish-from" placeholder="小明"></label></div>
         <label>在天上炸开的字<small>最多四个</small><input id="wish-sky"></label>
         <div id="wish-skies" class="chips"></div>
         <label>祝福语<small>放完后写在贺卡上</small><textarea id="wish-text" rows="2"></textarea></label>
@@ -190,8 +192,6 @@
       <div class="set"><label for="music-volume">音乐音量</label><div><input id="music-volume" type="range" min="0" max="1" step="0.05"></div></div>
       <div id="tracks" role="radiogroup" aria-label="背景音乐"></div>
       <input id="music-file" type="file" accept="audio/*" hidden>
-      <h4>为什么没有《春节序曲》</h4>
-      <p>作曲家李焕之 2000 年去世，按中国著作权法，这首曲子保护到 2050 年底，录音还另有权利人。只注明来源不算得到授权，所以没有放进来。你手里有正版音频的话，可以用上面的“用自己的音乐”来配。</p>
     </section>
 
     <section data-page="settings" id="settings" hidden>
