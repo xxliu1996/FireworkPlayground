@@ -148,7 +148,6 @@ const scenes = {
       await press(...at); await t.go(1.75); await t.shot(id);
       await t.go(1); t.ok(await st() === 'fuse', `${id} 应点着：${await st()}`);
       await t.page.mouse.up(); await t.go(1.8); t.ok(await z() > 5.6, `${id} 点着后应跑回来：${await z()}`);
-      if (id === 'cake') { await t.page.keyboard.down('Space'); await t.go(0.6); await t.shot('ears'); t.ok(await t.page.evaluate(() => window.__fp.ears.level) > 0.9, '空格应捂住耳朵'); await t.page.keyboard.up('Space'); await t.go(0.6); t.ok(await t.page.evaluate(() => window.__fp.ears.level) === 0, '松开应放下手'); }
       if (id !== 'cake') await t.go(id === 'fountain' ? 1 : 16); else await t.go(20);
       await t.go(6); await t.page.keyboard.press('KeyC');
     }
@@ -163,9 +162,12 @@ const scenes = {
     for (let i = 0; i < 9 && (await life()).snow < 3; i++) { await t.page.mouse.click(...at); await t.go(1.1); const s = (await life()).snow; if (!seen.has(s)) { seen.add(s); await t.shot('snow' + s); } }
     t.ok((await life()).snow === 3, '摔炮应能把雪人炸散：' + (await life()).snow);
     await t.go(1.5); await t.shot('scattered'); await t.page.keyboard.press('KeyC'); await t.go(2); t.ok((await life()).snow === 0, '扫地应重新堆好');
-    await t.go(14); t.ok((await life()).dog === 'out', '安静后狗应出来');
+    await t.go(10); t.ok((await life()).dog === 'sit', '安静时狗应坐着');
+    const d = await on(2.05, 0.35, -5.75); await t.page.mouse.click(...d); await t.go(3.2); await t.shot('trick'); t.ok((await life()).dog === 'trick', '点狗应表演'); await t.go(6);
+    t.ok(await t.page.evaluate(async () => (await Promise.all([0, 1, 2].map((i) => fetch(`./assets/life/bark${i}.mp3`).then((r) => r.ok && r.arrayBuffer()).then((b) => new OfflineAudioContext(1, 1, 44100).decodeAudioData(b)).then((b) => b.duration > 0.4)))).every(Boolean)), '狗叫录音应能解码');
+    await t.page.click('#open-settings'); await t.shot('credits'); await t.page.keyboard.press('Escape');
     await t.pick('crackers'); await t.page.mouse.click(1130, 330); await t.go(4.5); await t.shot('bang');
-    t.ok((await life()).dog === 'hiding', '放鞭炮时狗应躲起来');
+    t.ok((await life()).dog === 'down', '放鞭炮时狗应趴下');
     let low = 1; for (let i = 0; i < 30; i++) { await t.go(0.25); low = Math.min(low, (await life()).kid); } t.ok(low < 0.3, '最后那声大响小孩应缩下去：' + low);
     await t.go(3); await t.shot('cheer'); t.ok((await life()).kid > 0.8, '放完小孩应冒出来');
   },

@@ -23,9 +23,9 @@
 | 母鸡下蛋 / 小狗拉屎 | 点地面放下，看它们的屁股 |
 
 拖动鼠标或方向键转视角（拿着仙女棒和摔炮时用右键拖动），WASD 走动，滚轮走近或退后（插窜天猴时滚轮调角度）。点一下放好的烟花或按 `V` 凑近看，再按一次站回去。`1`–`8` 切换下方的烟花，`B` 打开烟花库，`F` 全部点燃，`C` 扫地。
-**点火**：烟花放下后不会自己着。按住它，人会走过去拿香凑近引线，"滋"地着了就松手，自动往回跑；按住 `空格` 捂耳朵。偶尔会哑火，再点一次就行；窜天猴偶尔会乱飞。嫌麻烦可以在设置里勾上"放下就点火"。
+**点火**：烟花放下后不会自己着。按住它，人会走过去拿香凑近引线，"滋"地着了就松手，自动往回跑；偶尔会哑火，再点一次就行；窜天猴偶尔会乱飞。嫌麻烦可以在设置里勾上"放下就点火"。
 
-**院子**：摔炮能把雪人一点点砸散（扫地或等一会儿会重新堆好）；狗听见大响会钻进窝里，点它一下会应声；墙头的小孩看完会喊"再来一个"。
+**院子**：摔炮能把雪人一点点砸散（扫地或等一会儿会重新堆好）；点引线时狗会站起来看，大响就趴下，点它一下会叫一声再表演握手、打滚、装死；墙头的小姑娘看完会喊"再来一个"。
 
 下方可以放 8 样，点“烟花库”随时更换，会自动记住。鼠标停在菜单上可以看 3D 模型，拖动旋转、滚轮放大。
 
@@ -40,5 +40,12 @@ npm run smoke         # 另开终端，用本机 Chrome 逐个燃放并截图
 npm run smoke -- --perf
 ```
 
-three.js + TypeScript + Vite。建筑、烟花和声音由代码生成；积雪、青砖、灰泥、木板、树皮的材质和扫帚、木桶、竹筐、木凳、长凳来自 [Poly Haven](https://polyhaven.com)（CC0），用 `node tools/fetch-assets.mjs` 可重新下载。设计思路见 [plan.md](plan.md)。
+three.js + TypeScript + Vite。建筑、烟花和大部分声音由代码生成；积雪、青砖、灰泥、木板、树皮的材质和扫帚、木桶、竹筐、木凳、长凳来自 [Poly Haven](https://polyhaven.com)（CC0），用 `node tools/fetch-assets.mjs` 可重新下载。设计思路见 [plan.md](plan.md)。
 推送到 `main` 会自动测试并部署到 GitHub Pages。
+
+院子里的活物用了下面这些作品，都做过压缩，雪人和小姑娘有改动（雪球重堆、拆件，加棉袄和围巾）：
+
+- 狗：[Animated Dog, Shiba Inu](https://sketchfab.com/3d-models/animated-dog-shiba-inu-9abfce885a834399b2c3ccaed51cd474)，作者 quander，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- 小姑娘：[Toon Girl Character](https://sketchfab.com/3d-models/toon-girl-character-972a7385a44f40179868adcad7055165)，作者 silentsheri，CC BY 4.0
+- 雪人：[Snowman](https://sketchfab.com/3d-models/snowman-fbd3d69cdc8244aa9c6400ed77cbe1b5)，作者 Kaden Campbell，CC BY 4.0
+- 狗叫：[dog barking mono](https://opengameart.org/content/dog-barking-mono)，作者 Brandon Morris，CC0

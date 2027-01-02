@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { SoundName } from '../audio/synth';
 import { onSphere, pick, rand, range } from '../core/random';
-import { ball, blend, fuzzy, limb, model, sculpt } from '../render/sculpt';
+import { ball, blend, model, sculpt } from '../render/sculpt';
+import type { Actor, Assets } from '../render/assets';
 import type { SparkStyle } from '../render/SparkSystem';
 import { groundHeight, noise } from '../render/terrain';
 import { plain } from './models';
@@ -19,7 +20,7 @@ export function powder(w: World, p: P3, n: number, speed: number, size = 0.3) {
 
 // ───────── 雪人
 /** 雪人的零件：body/head 是雪，其余会掉 */
-export type SnowmanParts = { root: THREE.Group; body: THREE.Object3D; head: THREE.Object3D; nose: THREE.Object3D; scarf: THREE.Object3D; arms: THREE.Object3D };
+export type SnowmanParts = { root: THREE.Group; body: THREE.Object3D; head: THREE.Object3D; hat: THREE.Object3D; nose: THREE.Object3D; scarf: THREE.Object3D; arms: THREE.Object3D };
 type Loose = { o: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; r: number; rest: boolean };
 
 /** 挨炸会一样样掉：先鼻子，再脑袋，最后整个炸散。过一会儿又有人把它堆回来 */
@@ -37,7 +38,7 @@ export class Snowman {
   onMoved: () => void = () => {};
 
   constructor(private w: World, private s: SnowmanParts, snow: THREE.Material) {
-    for (const o of [s.body, s.head, s.nose, s.scarf, s.arms]) this.home.set(o, { p: o.position.clone(), q: o.quaternion.clone() });
+    for (const o of [s.body, s.head, s.hat, s.nose, s.scarf, s.arms]) this.home.set(o, { p: o.position.clone(), q: o.quaternion.clone() });
     this.chunks = new THREE.Group();
     for (let i = 0; i < 26; i++) {
       const r = range(0.045, 0.15), g = new THREE.IcosahedronGeometry(r, 3), p = g.attributes.position!;
@@ -52,7 +53,7 @@ export class Snowman {
   touches(p: P3) {
     const c = this.s.root.position, h = p.y - c.y, d = Math.hypot(p.x - c.x, p.z - c.z);
     if (this.stage === 3) return false;
-    return (h > 0 && h < 0.84 && d < 0.56) || (this.stage < 2 && h > 0.7 && h < 1.4 && d < 0.36);
+    return (h > 0 && h < 0.7 && d < 0.5) || (h >= 0.7 && h < 1.08 && d < 0.38) || (this.stage < 2 && h > 0.9 && h < 1.5 && d < 0.3);
   }
   bang(p: P3, power: number) {
     if (this.stage === 3 || this.grow < 1) return;
@@ -71,7 +72,8 @@ export class Snowman {
     this.stage++;
     if (this.stage === 1) this.throw(s.nose, V(away.x * 0.8 + range(-0.5, 0.5), 2.2, away.z * 0.8 + 1.2), 0.035);
     if (this.stage === 2) { // 脑袋滚下来
-      this.throw(s.head, V(away.x * 1.9 + 0.4, 1.7, away.z * 1.9 + 0.3), 0.3);
+      this.throw(s.head, V(away.x * 1.9 + 0.4, 1.7, away.z * 1.9 + 0.3), 0.215);
+      this.throw(s.hat, V(away.x * 1.2 - 0.4, 3.4, away.z * 1.2 + 0.5), 0.07);
       w.sound.play('flop', { x: c.x, y: 1, z: c.z }, { gain: 1, priority: true });
     }
     if (this.stage === 3) {
@@ -104,7 +106,7 @@ export class Snowman {
       this.onMoved();
     }
     this.shiver *= Math.exp(-5 * dt);
-    if (this.stage < 2) s.head.rotation.z = Math.sin(this.calm * 46) * 0.05 * this.shiver;
+    if (this.stage < 2) s.head.rotation.z = s.hat.rotation.z = Math.sin(this.calm * 46) * 0.05 * this.shiver;
     const q = s.root.position, sin = Math.sin(s.root.rotation.y), cos = Math.cos(s.root.rotation.y);
     let moving = false;
     for (const l of this.loose) {
@@ -118,46 +120,13 @@ export class Snowman {
       p.y = floor;
       if (l.v.y < -1.2) { const at = l.o.getWorldPosition(V()); powder(this.w, at, 5, 0.7, 0.12); }
       l.v.set(l.v.x * 0.62, Math.abs(l.v.y) * 0.22, l.v.z * 0.62); l.w.multiplyScalar(0.55);
-      if (l.v.lengthSq() < 0.09) { l.rest = true; if (l.o === s.scarf || l.o === s.arms) l.o.rotation.set(0.05, l.o.rotation.y, 0.04); } // 软的东西会摊平
+      if (l.v.lengthSq() < 0.09) { l.rest = true; if (l.o === s.scarf || l.o === s.arms || l.o === s.hat) l.o.rotation.set(0.05, l.o.rotation.y, 0.04); } // 软的东西会摊平
     }
     if (moving) this.onMoved();
   }
 }
 
 // ───────── 土狗
-const GOLD = 0xc9853f, CREAM = 0xe2c9a0;
-function dogModel() {
-  const fur = fuzzy(), black = plain(0x0c0a0a, 0.22), root = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group(), tail = new THREE.Group();
-  // 矮墩墩的中华田园犬：胸宽、腿短、嘴短，耳朵半折
-  const torso = blend(0.08, ball([0, 0.315, 0.12], [0.122, 0.128, 0.13]), ball([0, 0.325, -0.05], [0.112, 0.112, 0.16]), ball([0, 0.325, -0.18], [0.115, 0.12, 0.105]), limb([0, 0.37, 0.16], [0, 0.49, 0.23], 0.092, 0.074));
-  body.add(model(sculpt(torso, [-0.17, 0.14, -0.34], [0.17, 0.62, 0.36], 0.0125, (x, y, z) => (y < 0.25 + 0.9 * Math.max(0, z - 0.13) + 0.012 * Math.sin(x * 40) && Math.abs(x) < 0.085 ? CREAM : GOLD)), fur));
-  const skull = blend(0.05, ball([0, 0.075, 0.045], [0.104, 0.092, 0.092]), ball([-0.055, 0.045, 0.065], [0.046, 0.046, 0.048]), ball([0.055, 0.045, 0.065], [0.046, 0.046, 0.048]), limb([0, 0.042, 0.11], [0, 0.036, 0.152], 0.046, 0.037), limb([0, 0, 0], [0, 0.05, 0.03], 0.074, 0.08));
-  head.add(model(sculpt(skull, [-0.14, -0.09, -0.08], [0.14, 0.2, 0.22], 0.0085, (x, y, z) => (z > 0.07 && y < 0.07 - Math.abs(x) * 0.35 || y < 0.015 && z > 0.02 ? CREAM : GOLD)), fur));
-  // 沿着方向走到皮毛表面，五官才不会陷进去
-  const skin = (dx: number, dy: number, dz: number) => { const d = V(dx, dy, dz).normalize(), p = V(0, 0.07, 0.04); for (let i = 0; i < 40; i++) p.addScaledVector(d, -skull(p.x, p.y, p.z) * 0.8); return p; };
-  const ears: THREE.Group[] = [];
-  for (const s of [-1, 1]) {
-    const e = new THREE.Group(), g = sculpt(blend(0.02, ball([0, 0.018, 0], [0.036, 0.036, 0.014]), limb([0, 0.035, 0], [s * 0.008, 0.06, 0.012], 0.022, 0.014), limb([s * 0.008, 0.06, 0.012], [s * 0.014, 0.052, 0.04], 0.014, 0.007)), [-0.06, -0.03, -0.03], [0.06, 0.1, 0.06], 0.006, () => 0x8a5226);
-    e.add(model(g, fur)); e.position.set(s * 0.068, 0.138, 0.03); e.rotation.set(0, s * 0.3, -s * 0.32); head.add(e); ears.push(e);
-    const q = skin(s * 0.46, 0.2, 1), eye = new THREE.Mesh(new THREE.SphereGeometry(0.0165, 16, 12), black); eye.position.copy(q); head.add(eye);
-    const spot = new THREE.Mesh(new THREE.SphereGeometry(0.0042, 8, 6), new THREE.MeshBasicMaterial({ color: 0xcfd8ee })); spot.position.copy(q).add(V(0.004, 0.007, 0.0135)); head.add(spot);
-    const brow = new THREE.Mesh(new THREE.SphereGeometry(0.0125, 10, 8).scale(1.2, 0.7, 0.5), plain(CREAM, 1)); brow.position.copy(skin(s * 0.42, 0.52, 1)); head.add(brow);
-  }
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 14, 10).scale(1.2, 0.85, 0.8), black); nose.position.set(0, 0.054, 0.186); head.add(nose);
-  const lick = new THREE.Mesh(new THREE.SphereGeometry(0.016, 12, 8).scale(0.9, 1.3, 0.35), plain(0xc2555a, 0.5)); lick.position.set(0, 0.0, 0.166); lick.rotation.x = -0.2; head.add(lick);
-  head.position.set(0, 0.49, 0.22);
-  const curl = [[0, 0, 0], [0, 0.07, -0.05], [0.01, 0.14, -0.045], [0.022, 0.175, 0.005], [0.03, 0.155, 0.05]] as const;
-  tail.add(model(sculpt(blend(0.03, ...curl.slice(1).map((p, i) => limb(curl[i]!, p, 0.026 + 0.005 * Math.sin(i), 0.029 - i * 0.003))), [-0.06, -0.05, -0.12], [0.09, 0.23, 0.11], 0.0095, (_x, y, z) => (z > 0.0 && y > 0.1 ? CREAM : GOLD)), fur));
-  tail.position.set(0, 0.39, -0.25); tail.scale.setScalar(1.15);
-  const legs = ([[-1, 1], [1, 1], [-1, -1], [1, -1]] as const).map(([s, f]) => {
-    const l = new THREE.Group(), bend = f > 0 ? 0 : -0.045;
-    const g = sculpt(blend(0.03, limb([0, 0, 0], [0, -0.14, bend * 0.4 + 0.01], f > 0 ? 0.044 : 0.056, 0.029), limb([0, -0.14, bend * 0.4 + 0.01], [0, -0.325, bend], 0.029, 0.02), ball([0, -0.335, bend + 0.018], [0.027, 0.019, 0.038])), [-0.08, -0.37, -0.11], [0.08, 0.07, 0.08], 0.0095, (_x, y) => (y < -0.235 ? CREAM : GOLD));
-    l.add(model(g, fur)); l.scale.set(1.35, 0.74, 1.3); l.position.set(s * 0.07, 0.264, f > 0 ? 0.14 : -0.17); body.add(l);
-    return l;
-  });
-  body.add(head, tail); root.add(body);
-  return { root, body, head, tail, legs, ears };
-}
 function kennelModel() {
   const g = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ roughness: 0.92, vertexColors: true }), dark = plain(0x0b0807, 1), snow = plain(0xdbe3f0, 0.95);
   const plank = (w: number, h: number, d: number, x: number, y: number, z: number, rz = 0) => {
@@ -184,133 +153,170 @@ function kennelModel() {
   return g;
 }
 export const KENNEL = { x: 3.05, z: -7.1 };
-const OUT = V(2.15, 0, -5.7), DOOR = V(KENNEL.x, 0, KENNEL.z + 0.78), IN = V(KENNEL.x, 0, KENNEL.z + 0.06);
+const SPOT = V(2.05, 0, -5.75);
+const clipOf = (a: Actor, n: string) => a.animations.find((c) => c.name.includes(n));
+/** 让骨头 b 指向世界方向 d（c 是它的下一节） */
+function aim(b: THREE.Object3D, c: THREE.Object3D, d: THREE.Vector3) {
+  b.updateWorldMatrix(true, true);
+  const p = b.getWorldPosition(V()), now = c.getWorldPosition(V()).sub(p).normalize();
+  twist(b, new THREE.Quaternion().setFromUnitVectors(now, d.clone().normalize()));
+}
+/** 在世界坐标里把骨头再转 q */
+function twist(b: THREE.Object3D, q: THREE.Quaternion) {
+  const up = b.parent!.getWorldQuaternion(new THREE.Quaternion());
+  b.quaternion.premultiply(up.clone().invert().multiply(q).multiply(up));
+}
 
-/** 平时站在窝边摇尾巴；听见响动越积越怕，钻进狗窝只露个脑袋，安静了才出来 */
+/** 夜里背光也要看得清眉眼：按本身的颜色垫一点亮 */
+function fill(o: THREE.Object3D, k: number) {
+  const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+  if (m) { m.emissive = m.map ? new THREE.Color(0xffffff) : m.color.clone(); m.emissiveMap = m.map; m.emissiveIntensity = k; }
+}
+
+type Pose = 'sitting' | 'standing' | 'lie' | 'shake' | 'rollover' | 'play_dead';
+const TRICKS: Pose[] = ['shake', 'rollover', 'play_dead'];
+/** 蹲在窝边看热闹：点引线时站起来，响得厉害就趴下，叫它会表演一手。动作都是模型自带的，不挪窝 */
 export class Dog {
   readonly group = new THREE.Group();
-  state: 'out' | 'fleeing' | 'hiding' | 'returning' = 'out';
+  state: 'sit' | 'stand' | 'down' | 'trick' = 'sit';
   fear = 0;
-  private m = dogModel();
-  private way: THREE.Vector3[] = [];
-  private pace = 0;
+  private mix: THREE.AnimationMixer;
+  private acts = new Map<Pose, THREE.AnimationAction>();
+  private now?: THREE.AnimationAction;
+  private head?: THREE.Object3D;
   private quiet = 99;
-  private t = rand() * 9;
+  private left = 0;
+  private trick = 0;
   private perk = 0;
-  private glad = 0;
-  private look?: P3;
-  private crouch = 0;
-  onHide: () => void = () => {};
-  onOut: () => void = () => {};
-  constructor(private w: World) {
-    const k = kennelModel(); k.position.set(KENNEL.x, groundHeight(KENNEL.x, KENNEL.z + 0.3) - 0.01, KENNEL.z);
-    this.m.root.scale.setScalar(1.15); this.m.root.position.copy(OUT); this.m.root.rotation.y = -0.45;
-    this.group.add(k, this.m.root);
+  private yaw = 0;
+  private nod = 0;
+  private barked = -9;
+  private t = 0;
+  private settle = 0;
+  private look: P3 = { x: 0, y: 1, z: 6 };
+  onMoved: () => void = () => {};
+  constructor(private w: World, actor: Actor) {
+    const k = kennelModel(), d = actor.scene; k.position.set(KENNEL.x, groundHeight(KENNEL.x, KENNEL.z + 0.3) - 0.01, KENNEL.z);
+    d.position.set(SPOT.x, groundHeight(SPOT.x, SPOT.z) + 0.004, SPOT.z); d.rotation.y = -0.2; d.scale.setScalar(0.0074);
+    d.traverse((o) => {
+      o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
+      if (o.name.startsWith('head_jnt')) this.head = o;
+      fill(o, 0.17);
+    });
+    this.group.add(k, d);
+    this.mix = new THREE.AnimationMixer(d);
+    for (const n of ['sitting', 'standing', ...TRICKS] as Pose[]) { const c = clipOf(actor, n); if (c) this.acts.set(n, this.mix.clipAction(c)); }
+    const roll = clipOf(actor, 'rollover');
+    if (roll) { const c = roll.clone(); c.name = 'lie'; const a = this.mix.clipAction(c); a.timeScale = 0; this.acts.set('lie', a); } // 打滚那段的后半截是趴着，时间由 update 来回推
+    this.pose('sitting', 0);
+    this.at = d.position;
   }
-  get position() { return this.m.root.position; }
+  private at: THREE.Vector3;
+  get position() { return this.at; }
+  private pose(n: Pose, fade = 0.5) {
+    const a = this.acts.get(n);
+    this.settle = fade + 0.1;
+    if (!a || a === this.now) return;
+    a.reset().setEffectiveWeight(1).play();
+    if (TRICKS.includes(n)) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+    if (this.now) this.now.crossFadeTo(a, fade, false);
+    this.now = a;
+  }
+  private bark(rate = 1.12) {
+    if (this.t - this.barked < 0.35) return;
+    this.barked = this.t; this.nod = 1;
+    this.w.sound.play('bark', { x: this.at.x, y: 0.5, z: this.at.z }, { gain: 0.9, rate, priority: true });
+  }
   hear(loud: number, p: P3) {
     this.fear += loud;
     if (loud > 0.02) { this.quiet = 0; this.perk = 1; this.look = { ...p }; }
-    if (this.fear > 0.3 && (this.state === 'out' || this.state === 'returning')) {
-      this.state = 'fleeing'; this.way = [DOOR.clone(), IN.clone()];
-      this.w.sound.play('bark', this.position, { gain: 0.9, rate: 1.25, priority: true });
-      this.onHide();
-    }
+    if (this.fear > 0.3 && this.state !== 'down') { this.state = 'down'; this.pose('lie', 0.32); }
   }
-  /** 有人点着了引线：竖起耳朵看 */
-  watch(p: P3) { this.perk = 1; this.look = { ...p }; this.quiet = Math.max(this.quiet, 1); }
-  /** 被叫了一声 */
+  /** 有人点着了引线：站起来看 */
+  watch(p: P3) {
+    this.perk = 2; this.look = { ...p };
+    if (this.state === 'sit') { this.state = 'stand'; this.left = 6; this.pose('standing', 0.6); }
+  }
+  /** 叫它一声：应一声，轮着来握手、打滚、装死 */
   call() {
-    this.w.sound.play('bark', this.position, { gain: 1, priority: true });
-    this.w.after(0.32, () => this.w.sound.play('bark', this.position, { gain: 0.8, rate: 1.1, priority: true }));
-    this.glad = 3; this.look = { ...this.w.eye };
+    if (this.t - this.barked < 1) return;
+    this.look = { ...this.w.eye }; this.perk = 1;
+    this.bark();
+    if (this.state === 'down' || this.state === 'trick') return;
+    const n = TRICKS[this.trick++ % TRICKS.length]!;
+    this.w.after(0.45, () => {
+      if (this.state === 'down') return;
+      this.state = 'trick'; this.left = (this.acts.get(n)?.getClip().duration ?? 1) - 0.1;
+      this.pose(n, 0.45);
+    });
   }
   update(dt: number) {
-    const { root, body, head, tail, legs, ears } = this.m, p = root.position;
-    this.t += dt; this.quiet += dt;
-    this.fear = Math.max(0, this.fear - dt * 0.35); this.perk = Math.max(0, this.perk - dt * 0.4); this.glad = Math.max(0, this.glad - dt);
-    const next = this.way[0], scared = this.state === 'fleeing';
-    let turn = 0, speed = 0;
-    if (next) {
-      const dx = next.x - p.x, dz = next.z - p.z, d = Math.hypot(dx, dz);
-      speed = scared ? 3.6 : 0.9;
-      if (d < speed * dt + 0.02) this.way.shift();
-      else { p.x += (dx / d) * speed * dt; p.z += (dz / d) * speed * dt; turn = Math.atan2(dx, dz); }
-      if (!this.way.length) { if (scared) this.state = 'hiding'; else if (this.state === 'returning') { this.state = 'out'; this.glad = 2; this.onOut(); } }
-    } else if (this.state === 'hiding') {
-      turn = 0.08; // 进去以后掉头朝外
-      if (this.quiet > 7) { this.state = 'returning'; this.way = [DOOR.clone(), OUT.clone()]; }
-    } else turn = -0.45;
-    const r = root.rotation.y;
-    root.rotation.y = r + Math.atan2(Math.sin(turn - r), Math.cos(turn - r)) * ease(scared ? 14 : 6, dt);
-    const hide = this.state === 'hiding' || (next && p.z < DOOR.z + 0.4 && Math.abs(p.x - DOOR.x) < 0.5) ? 1 : 0; // 低头钻门
-    this.crouch += (hide - this.crouch) * ease(6, dt);
-    p.y = groundHeight(p.x, p.z) + 0.008 - 0.15 * this.crouch;
-    // 步子
-    this.pace += dt * speed * (scared ? 5.2 : 9);
-    const swing = Math.min(1, speed) * (scared ? 0.85 : 0.42);
-    legs.forEach((l, i) => { const ph = this.pace + (scared ? (i < 2 ? 0 : Math.PI) + (i % 2) * 0.5 : (i === 0 || i === 3 ? 0 : Math.PI)); l.rotation.x = Math.sin(ph) * swing + (i < 2 ? -1 : 1) * 1.1 * this.crouch; });
-    body.position.y = scared && speed ? Math.abs(Math.sin(this.pace)) * 0.06 : 0;
-    body.position.x = hide * Math.sin(this.t * 52) * 0.0035; // 发抖
-    body.scale.y = 1 + 0.008 * Math.sin(this.t * 3.2);
-    // 头：看向动静，害怕时压低
-    let yaw = Math.sin(this.t * 0.5) * 0.25 * (1 - hide), pitch = Math.sin(this.t * 0.8) * 0.05;
-    if (this.look && (this.perk > 0 || this.glad > 0) && !speed) {
-      yaw = Math.max(-1, Math.min(1, Math.atan2(Math.sin(Math.atan2(this.look.x - p.x, this.look.z - p.z) - root.rotation.y), Math.cos(Math.atan2(this.look.x - p.x, this.look.z - p.z) - root.rotation.y))));
-      pitch = -Math.max(-0.2, Math.min(0.55, Math.atan2(this.look.y - 0.6, Math.hypot(this.look.x - p.x, this.look.z - p.z)))) * (1 - hide);
-    }
-    head.rotation.y += (yaw - head.rotation.y) * ease(7, dt); head.rotation.x += (pitch + 0.12 * hide - head.rotation.x) * ease(7, dt);
-    head.rotation.z = this.glad > 0 ? Math.sin(this.t * 5) * 0.16 : 0;
-    head.position.y = 0.49 - 0.09 * this.crouch; head.position.z = 0.22 + 0.09 * this.crouch;
-    const back = this.crouch * 1.15 + (scared ? 0.9 : 0) - this.perk * 0.12;
-    ears.forEach((e, i) => { e.rotation.x = -back + (rand() < dt * 0.4 ? 0.3 : 0); e.rotation.z = (i ? -1 : 1) * (0.32 + back * 0.3); });
-    const happy = this.state === 'out' ? (this.glad > 0 ? 1 : 0.42) : 0;
-    tail.rotation.z = Math.sin(this.t * (this.glad > 0 ? 19 : 9)) * 0.55 * happy; tail.rotation.x = scared || hide ? -1.9 : 0;
+    this.t += dt; this.quiet += dt; this.left -= dt; this.settle -= dt;
+    this.fear = Math.max(0, this.fear - dt * 0.35); this.perk = Math.max(0, this.perk - dt * 0.4); this.nod *= Math.exp(-9 * dt);
+    if (this.state === 'down') { if (this.quiet > 6) { this.state = 'sit'; this.pose('sitting', 0.8); this.w.after(0.9, () => this.bark()); } }
+    else if (this.state !== 'sit' && this.left <= 0) { this.state = 'sit'; this.pose('sitting', 0.6); }
+    const lie = this.acts.get('lie');
+    if (lie) lie.time = 5.4 + 1.9 * Math.sin(this.t * 0.6);
+    this.mix.update(dt);
+    if (this.settle > 0 || this.state === 'trick') this.onMoved();
+    if (!this.head) return;
+    // 动作之外再把头转向动静
+    const want = this.perk > 0 && this.state !== 'trick' ? Math.atan2(this.look.x - this.at.x, this.look.z - this.at.z) + 0.2 : 0;
+    this.yaw += (Math.max(-0.8, Math.min(0.8, Math.atan2(Math.sin(want), Math.cos(want)))) - this.yaw) * ease(5, dt);
+    twist(this.head, new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.22 * this.nod, this.yaw, 0)));
   }
 }
 
 // ───────── 墙头的小孩
-function kidModel() {
-  const cloth = fuzzy(), g = new THREE.Group(), head = new THREE.Group(), SKIN = 0xe3a583, COAT = 0xa81e22, HAT = 0xd98a1c;
-  const coat = blend(0.05, ball([0, -0.16, 0], [0.19, 0.17, 0.13]), limb([-0.15, -0.1, 0.02], [-0.19, -0.02, 0.13], 0.066, 0.055), limb([0.15, -0.1, 0.02], [0.19, -0.02, 0.13], 0.066, 0.055));
-  g.add(model(sculpt(coat, [-0.3, -0.38, -0.18], [0.3, 0.08, 0.24], 0.014, (x, y, z) => (Math.sin(x * 60) * Math.sin(y * 60 + 1) * Math.sin(z * 40 + 1) > 0.5 ? 0xe0a63a : COAT)), cloth));
-  const mitts = [-1, 1].map((s) => { const m = model(sculpt(ball([0, 0, 0], [0.05, 0.04, 0.052]), [-0.07, -0.06, -0.07], [0.07, 0.06, 0.07], 0.009, () => 0x2f6b4a), cloth); m.position.set(s * 0.195, 0.0, 0.18); g.add(m); return m; });
-  const scarf = model(new THREE.TorusGeometry(0.085, 0.036, 10, 30).rotateX(Math.PI / 2), plain(0xe8dcc4, 1)); scarf.position.y = 0.015; g.add(scarf);
-  const face = blend(0.03, ball([0, 0.14, 0], [0.118, 0.122, 0.112]), ball([-0.062, 0.1, 0.055], [0.042, 0.036, 0.042]), ball([0.062, 0.1, 0.055], [0.042, 0.036, 0.042]), ball([0, 0.118, 0.115], [0.014, 0.012, 0.012]));
-  head.add(model(sculpt(face, [-0.15, 0, -0.14], [0.15, 0.29, 0.15], 0.009, (x, y, z) => (z > 0.05 && Math.hypot(Math.abs(x) - 0.066, (y - 0.1) * 1.3) < 0.03 ? 0xd97a66 : SKIN)), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })));
-  // 虎头帽
-  const hat = blend(0.03, ball([0, 0.185, -0.022], [0.14, 0.125, 0.132]), limb([-0.118, 0.14, -0.01], [-0.112, 0.05, 0.0], 0.034, 0.024), limb([0.118, 0.14, -0.01], [0.112, 0.05, 0.0], 0.034, 0.024), ball([-0.098, 0.3, -0.02], [0.044, 0.046, 0.022]), ball([0.098, 0.3, -0.02], [0.044, 0.046, 0.022]), limb([-0.1, 0.208, 0.07], [0.1, 0.208, 0.07], 0.026));
-  const cut: typeof hat = (x, y, z) => Math.max(hat(x, y, z), -Math.max(Math.hypot(x * 0.98, (y - 0.115) * 1.02) - 0.094, 0.0 - z));
-  head.add(model(sculpt(cut, [-0.18, 0, -0.18], [0.18, 0.37, 0.14], 0.0095, (x, y, z) => {
-    if (z > 0.04 && y > 0.18 && y < 0.24 && Math.abs(x) < 0.12) return 0xefe2cc;
-    if (y > 0.27 && Math.abs(x) > 0.07 && z > -0.012) return 0xd9605a;
-    return Math.abs(Math.sin(y * 62 + Math.abs(x) * 30)) < 0.3 && z < 0.07 ? 0x3a2210 : HAT;
-  }), cloth));
-  const ink = plain(0x120d0b, 0.3);
-  const eyes = [-1, 1].map((s) => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.0155, 14, 10).scale(1, 1.15, 0.6), ink); e.position.set(s * 0.042, 0.142, 0.106); head.add(e);
-    const k = new THREE.Mesh(new THREE.SphereGeometry(0.004, 6, 5), new THREE.MeshBasicMaterial({ color: 0xe6ecff })); k.position.set(s * 0.042 + 0.005, 0.149, 0.1165); head.add(k); return e; });
-  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.02, 14, 10).scale(1.1, 1, 0.5), plain(0x5c1512, 0.6)); mouth.position.set(0, 0.077, 0.103); head.add(mouth);
-  for (const s of [-1, 0, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.052 - Math.abs(s) * 0.008, 0.008, 0.008), ink); b.position.set(0, 0.266 + s * 0.02, 0.112 - s * 0.012 - (s > 0 ? 0.012 : 0)); head.add(b); } // 帽子上的“王”
-  const stroke = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.046, 0.008), ink); stroke.position.set(0, 0.266, 0.11); stroke.rotation.x = -0.4; head.add(stroke);
-  g.add(head);
-  return { g, head, mitts, mouth, eyes };
+const SCALE = 5.7; // 原模型只有 26 厘米高
+/** 给模型穿上过年的红棉袄、围巾和毛线帽 */
+function dress(actor: Actor, knit?: THREE.Object3D) {
+  const g = new THREE.Group(), girl = actor.scene, bone = (n: string) => { let r: THREE.Object3D | undefined; girl.traverse((o) => { if (o.name.replace(/[\s_]/g, '').includes(n)) r ??= o; }); return r; };
+  girl.scale.setScalar(SCALE); girl.rotation.y = -Math.PI / 2; g.add(girl); g.updateMatrixWorld(true);
+  girl.traverse((o) => {
+    if (!(o instanceof THREE.SkinnedMesh)) return;
+    o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
+    const mat = o.material as THREE.MeshStandardMaterial;
+    if (!mat.name.startsWith('Jersey')) { fill(o, 0.17); return; }
+    // 棉袄：把原来的毛衣沿法线鼓起来，一棱一棱地絮着棉花
+    const p = o.geometry.attributes.position!, n = o.geometry.attributes.normal!, out = new Float32Array(p.count * 3), box = new THREE.Box3().setFromBufferAttribute(p as THREE.BufferAttribute), s = box.getSize(V()), fat = Math.max(s.x, s.y, s.z) * 0.02;
+    for (let i = 0; i < p.count; i++) { const k = fat * (1 + 0.28 * Math.sin((p.getX(i) / s.x) * 95)); out[i * 3] = p.getX(i) + n.getX(i) * k; out[i * 3 + 1] = p.getY(i) + n.getY(i) * k; out[i * 3 + 2] = p.getZ(i) + n.getZ(i) * k; }
+    o.geometry = o.geometry.clone().setAttribute('position', new THREE.BufferAttribute(out, 3));
+    o.material = new THREE.MeshPhysicalMaterial({ map: mat.map, color: 0xd8241f, roughness: 0.7, sheen: 0.5, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xff8a70) });
+  });
+  const neck = bone('Neck003'), chest = bone('Ribcage001');
+  if (knit && neck && chest) { // 围巾和雪人那条是同一个织法，换成米白色
+    const s = knit.clone(), b = new THREE.Box3().setFromObject(s), w = b.getSize(V()).x, c = b.getCenter(V()), hold = new THREE.Group();
+    s.position.sub(c); hold.add(s); hold.scale.setScalar(0.34 / w); hold.scale.y *= 0.85;
+    hold.position.copy(neck.getWorldPosition(V())).add(V(0, -0.035, 0.012));
+    s.traverse((o) => { if (o instanceof THREE.Mesh) { const m = (o.material as THREE.MeshStandardMaterial).clone(); m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = vec3(0.86, 0.78, 0.62) * clamp(dot(diffuseColor.rgb, vec3(0.8, 0.5, 0.5)) * 2.1, 0.25, 1.15);'); }; o.material = m; o.castShadow = true; } });
+    g.add(hold); hold.updateMatrixWorld(true); chest.attach(hold);
+  }
+  return { g, girl, bone };
 }
-const CHEERS = ['再来一个！再来一个！', '哇——真好看！', '叔叔，还有吗？', '我也想放！', '这个厉害！'], LOUD = ['响不响！再来一挂！', '耳朵都嗡嗡的！', '好响啊，再来！'];
+const CHEERS = ['再来一个！再来一个！', '哇——真好看！', '叔叔，还有吗？', '我也想放！', '这个厉害！'], LOUD = ['响不响！再来一挂！', '吓我一跳！', '好响啊，再来！'];
 /** 扒着墙头看热闹：近处一响就缩下去，放完了冒出来喊 */
 export class Kid {
   readonly group = new THREE.Group();
   /** 0 缩在墙后，1 趴在墙头 */
   up = 0;
-  private m = kidModel();
+  private m: ReturnType<typeof dress>;
   private duck = 3;
   private cheer = 0;
+  private lift = 0;
+  private tilt = 0;
   private t = rand() * 9;
   private said = -9;
-  private blink = 2;
+  private bones: [THREE.Object3D, THREE.Quaternion][] = [];
   onSay: (text: string, at: THREE.Vector3) => void = () => {};
-  constructor(private w: World, private base: THREE.Vector3) { this.m.g.scale.setScalar(1.6); this.group.add(this.m.g); this.place(0); }
-  private place(hop: number) { this.m.g.position.set(this.base.x, this.base.y - 0.85 * (1 - this.up) + hop, this.base.z); }
-  get mouth() { return this.m.head.localToWorld(V(0, 0.42, 0)); }
+  /** base 是墙头上她胸口的位置 */
+  constructor(private w: World, actor: Actor, private base: THREE.Vector3, knit?: THREE.Object3D) {
+    this.m = dress(actor, knit); this.group.add(this.m.g);
+    this.m.girl.traverse((o) => { if (o instanceof THREE.Bone) this.bones.push([o, o.quaternion.clone()]); });
+    this.place(0);
+  }
+  private place(hop: number) { this.m.g.position.set(this.base.x, this.base.y - SCALE * 0.172 - 0.85 * (1 - this.up) + hop, this.base.z); }
+  get mouth() { return V(this.m.g.position.x, this.m.g.position.y + SCALE * 0.285, this.m.g.position.z); }
   hear(loud: number) { if (loud > 0.1) { this.duck = Math.max(this.duck, 1.1); this.cheer = 0; } }
   say(text: string, gap = 7) {
     if (this.t - this.said < gap) return;
@@ -319,19 +325,24 @@ export class Kid {
   }
   applaud(loud: boolean) { this.say(pick(loud ? LOUD : CHEERS)); }
   update(dt: number) {
-    const { head, mitts, mouth, eyes } = this.m;
-    this.t += dt; this.duck -= dt; this.cheer = Math.max(0, this.cheer - dt); this.blink -= dt;
+    const { bone } = this.m;
+    this.t += dt; this.duck -= dt; this.cheer = Math.max(0, this.cheer - dt);
     this.up += ((this.duck > 0 ? 0 : 1) - this.up) * ease(this.duck > 0 ? 13 : 4.5, dt);
-    const c = Math.min(1, this.cheer * 2), hop = c * Math.abs(Math.sin(this.t * 9)) * 0.07;
-    this.place(hop);
-    mitts.forEach((m, i) => { const s = i ? 1 : -1; m.position.y = c * (0.2 + 0.07 * Math.sin(this.t * 15 + i * 2)) - hop * (1 - c); m.position.x = s * (0.195 + 0.03 * c); m.position.z = 0.18 - 0.05 * c; });
-    // 有东西在天上就抬头看
-    const sky = this.w.skyUntil > this.w.time;
-    head.rotation.x += ((sky ? -0.42 : 0.1) - head.rotation.x) * ease(4, dt); head.rotation.y = Math.sin(this.t * 0.6) * 0.3 * (1 - c);
-    const open = Math.max(c * (0.6 + 0.4 * Math.abs(Math.sin(this.t * 11))), sky ? 0.7 : 0);
-    mouth.scale.set(1, 0.18 + 0.9 * open, 1);
-    if (this.blink < 0) this.blink = range(2, 5);
-    for (const e of eyes) e.scale.y = this.blink < 0.11 ? 0.12 : 1;
+    this.lift += ((this.cheer > 0 ? 1 : 0) - this.lift) * ease(8, dt);
+    const c = this.lift;
+    this.place(c * Math.abs(Math.sin(this.t * 7.5)) * 0.07);
+    for (const [b, q] of this.bones) b.quaternion.copy(q);
+    this.m.g.updateMatrixWorld(true);
+    // 手：平时搭在墙头，叫好时举起来挥
+    for (const [S, s] of [['L', 1], ['R', -1]] as const) {
+      const a = bone(`${S}Upperarm`), f = bone(`${S}Forearm003`), h = bone(`${S}Palm`);
+      if (!a || !f || !h) continue;
+      const wave = Math.sin(this.t * 13 + s) * 0.3;
+      aim(a, f, V(s * 0.5, -0.66, 0.62).lerp(V(s * 0.75, 0.75, 0.25), c)); aim(f, h, V(-s * 0.45, 0.2, 0.8).lerp(V(s * (0.1 + wave), 1, 0.15), c));
+    }
+    const head = bone('Head001'), sky = this.w.skyUntil > this.w.time;
+    this.tilt += ((sky ? -0.38 : 0.12) - this.tilt) * ease(4, dt);
+    if (head) twist(head, new THREE.Quaternion().setFromEuler(new THREE.Euler(this.tilt, Math.sin(this.t * 0.6) * 0.3 * (1 - c) + 0.15, Math.sin(this.t * 7.5) * 0.08 * c, 'YXZ')));
   }
 }
 
@@ -344,8 +355,8 @@ export class Yardlife {
   readonly kid: Kid;
   private shed = 0;
   /** loose 是屋檐、树枝这些会震下雪来的地方 */
-  constructor(private w: World, parts: SnowmanParts, snow: THREE.Material, kidAt: THREE.Vector3, private loose: [THREE.Vector3, number][], private jolt: (k: number) => void) {
-    this.snowman = new Snowman(w, parts, snow); this.dog = new Dog(w); this.kid = new Kid(w, kidAt);
+  constructor(private w: World, parts: SnowmanParts, snow: THREE.Material, actors: Assets['life'], kidAt: THREE.Vector3, private loose: [THREE.Vector3, number][], private jolt: (k: number) => void) {
+    this.snowman = new Snowman(w, parts, snow); this.dog = new Dog(w, actors.dog); this.kid = new Kid(w, actors.girl, kidAt, actors.snowman.scene.getObjectByName('scarf'));
     this.group.add(this.dog.group, this.kid.group);
     this.snowman.onFall = (n) => { if (n === 2) this.kid.say('雪人的头掉啦！', 1); if (n === 3) this.kid.say('啊！我的雪人！', 1); };
     this.snowman.onMend = () => this.kid.say('雪人堆好了，不许再炸！', 1);

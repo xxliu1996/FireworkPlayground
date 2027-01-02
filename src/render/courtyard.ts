@@ -3,12 +3,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rand, range } from '../core/random';
 import type { Assets, SetName } from './assets';
 import { Builder } from './builder';
+import { ball, blend, model, sculpt, type Sdf } from './sculpt';
 import { fbm, groundHeight, noise, pathMask, pathX } from './terrain';
 
 const FONT = '"Kaiti SC","STKaiti","KaiTi",serif';
 export const HOOKS = [new THREE.Vector3(4.1, 2.58, -3.4), new THREE.Vector3(5.2, 2.58, -3.4), new THREE.Vector3(6.3, 2.58, -3.4)];
 /** 不能摆放烟花的区域：x, z, 半径 */
-export const BLOCKED: [number, number, number][] = [[-4.9, -6.2, 0.7], [7.6, -6.2, 0.8], [3.5, -3.4, 0.25], [6.9, -3.4, 0.25], [8.7, -2.6, 0.6], [3.05, -7.1, 0.75]];
+export const BLOCKED: [number, number, number][] = [[-4.9, -6.2, 0.6], [7.6, -6.2, 0.8], [3.5, -3.4, 0.25], [6.9, -3.4, 0.25], [8.7, -2.6, 0.6], [3.05, -7.1, 0.75], [2.05, -5.75, 0.45]];
 
 const mat4 = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, s = 1) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s, s));
@@ -369,43 +370,29 @@ export function buildCourtyard(assets: Assets) {
   limb(new THREE.Vector3(7.6, -0.05, -6.2), new THREE.Vector3(-0.1, 1, 0.05).normalize(), 1.75, 0.165, 5);
 
   // ── 雪人：手拍出来的不规则雪球
-  const lump = (r: number, sx: number, sy: number, seed: number) => {
-    const g = new THREE.SphereGeometry(r, 56, 40), p = g.attributes.position!, uv = g.attributes.uv!, v = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i).normalize();
-      const k = r * (0.95 + 0.11 * fbm(v.x * 2.2 + seed, v.y * 2.2 + v.z * 1.7) + 0.02 * noise(v.x * 12 + seed, v.y * 12 + v.z * 9));
-      p.setXYZ(i, v.x * k * sx, v.y * k * sy, v.z * k * sx); uv.setXY(i, uv.getX(i) * r * 4, uv.getY(i) * r * 2);
-    }
-    g.computeVertexNormals();
-    return g;
+  // 雪球是堆出来的，帽子、围巾、树枝手这些来自模型；各自成组，挨了炮仗才能一样样掉下来
+  const snowman = { root: new THREE.Group(), body: new THREE.Group(), head: new THREE.Group(), hat: new THREE.Group(), nose: new THREE.Group(), scarf: new THREE.Group(), arms: new THREE.Group() }, NECK = 1.15;
+  snowman.root.position.set(-4.9, groundHeight(-4.9, -6.2) - 0.03, -6.2); snowman.root.rotation.y = 0.62;
+  // 手拍出来的坑洼
+  const packed = (f: Sdf, k: number): Sdf => (x, y, z) => f(x, y, z) + 0.03 * (noise(x * 5 + z * 3.1 + k, y * 5 - z * 2.3 + k) - 0.5) + 0.011 * (noise(x * 17 + z * 9 + k, y * 17 - z * 13 + k) - 0.5);
+  const snowball = (f: Sdf, lo: readonly [number, number, number], hi: readonly [number, number, number]) => {
+    const g = sculpt(f, lo, hi, 0.0145, () => 0xffffff), p = g.attributes.position!, uv: number[] = [];
+    for (let i = 0; i < p.count; i++) uv.push((Math.atan2(p.getX(i), p.getZ(i)) / Math.PI) * 1.5, p.getY(i) * 1.1);
+    return model(g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)), M.snow);
   };
-  // 每块单独成组，挨了炮仗才能一样样掉下来
-  const snowman = { root: new THREE.Group(), body: new THREE.Group(), head: new THREE.Group(), nose: new THREE.Group(), scarf: new THREE.Group(), arms: new THREE.Group() };
-  snowman.root.position.set(-4.9, groundHeight(-4.9, -6.2), -6.2); snowman.root.rotation.y = 0.75;
-  const SB = new Builder(), SH = new Builder(), SN = new Builder(), SC = new Builder(), SA = new Builder(), NECK = 1.02;
-  SB.put(lump(0.52, 1.04, 0.9, 3), M.snow, mat4(0, 0.36, 0)); SH.put(lump(0.34, 1, 0.94, 8), M.snow, mat4(0.02, 1.02 - NECK, 0.01));
-  const coal = new THREE.MeshStandardMaterial({ color: 0x14110f, roughness: 0.6 }), carrot = new THREE.MeshStandardMaterial({ color: 0xd9601c, roughness: 0.7 });
-  for (const s of [-1, 1]) SH.put(new THREE.IcosahedronGeometry(0.032, 1), coal, mat4(s * 0.115, 1.12 - NECK, 0.325, s, 1, 0));
-  for (let i = -2; i <= 2; i++) SH.put(new THREE.IcosahedronGeometry(0.014, 0), coal, mat4(i * 0.045, 0.935 - NECK + i * i * 0.009, 0.345 - i * i * 0.006, i));
-  for (const y of [0.32, 0.5, 0.66]) SB.put(new THREE.IcosahedronGeometry(0.028, 1), coal, mat4(0, y, 0.565 - Math.abs(y - 0.4) * 0.4, y * 9));
-  const nose = new THREE.ConeGeometry(0.04, 0.27, 14, 8), np = nose.attributes.position!;
-  for (let i = 0; i < np.count; i++) { const k = 1 + 0.1 * Math.sin(np.getY(i) * 95); np.setX(i, np.getX(i) * k); np.setZ(i, np.getZ(i) * k); }
-  SN.put(nose, carrot, mat4(0, 0, 0, Math.PI / 2 + 0.08));
-  const wool = new THREE.MeshStandardMaterial({ roughness: 1, map: canvasTex(128, 128, (g) => { g.fillStyle = '#a81d1b'; g.fillRect(0, 0, 128, 128); for (let y = 0; y < 128; y += 8) for (let x = 0; x < 128; x += 8) { g.fillStyle = (x + y) % 16 ? '#8a1413' : '#c23a30'; g.beginPath(); g.ellipse(x + 4, y + 4, 2.4, 4, 0.5, 0, 7); g.fill(); } }) });
-  wool.map!.wrapS = wool.map!.wrapT = THREE.RepeatWrapping;
-  const scarf = new THREE.TorusGeometry(0.265, 0.062, 12, 48).rotateX(Math.PI / 2).scale(1, 0.85, 1), su = scarf.attributes.uv!;
-  for (let i = 0; i < su.count; i++) su.setXY(i, su.getX(i) * 12, su.getY(i) * 3);
-  SC.put(scarf, wool, mat4(0, 0.79, 0, 0.06));
-  SC.box(0.12, 0.44, 0.035, 0.13, 0.6, 0.44, wool, 0.13, new THREE.Euler(-0.18, 0.2, 0.08));
-  for (const s of [-1, 1]) {
-    const c = new THREE.CatmullRomCurve3([new THREE.Vector3(s * 0.42, 0.55, 0.05), new THREE.Vector3(s * 0.66, 0.72, 0.1), new THREE.Vector3(s * 0.88, 0.8, 0.06)]);
-    SA.put(new THREE.TubeGeometry(c, 8, 0.014, 6), M.bark);
-    SA.put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(s * 0.7, 0.735, 0.1), new THREE.Vector3(s * 0.8, 0.92, 0.12)]), 4, 0.008, 5), M.bark);
-  }
-  SB.build(snowman.body); SH.build(snowman.head); SN.build(snowman.nose); SC.build(snowman.scarf); SA.build(snowman.arms);
-  for (const [g, y] of [[snowman.scarf, 0.79], [snowman.arms, 0.7]] as const) { g.children.forEach((c) => { c.position.y = -y; }); g.position.y = y; } // 绕自己的中心翻滚
-  snowman.head.position.y = NECK; snowman.nose.position.set(0, 1.03, 0.43);
-  snowman.root.add(snowman.body, snowman.head, snowman.nose, snowman.scarf, snowman.arms);
+  snowman.body.add(snowball(packed(blend(0.07, ball([0.01, 0.36, 0], [0.43, 0.4, 0.42]), ball([0.01, 0.84, 0], [0.315, 0.285, 0.31]), ball([0, 0.02, 0], [0.5, 0.09, 0.49])), 20), [-0.56, -0.06, -0.56], [0.56, 1.16, 0.56]));
+  snowman.head.position.set(0.012, NECK, 0);
+  snowman.head.add(snowball(packed(ball([0, 0, 0], [0.235, 0.222, 0.232]), 47), [-0.28, -0.28, -0.28], [0.28, 0.28, 0.28]));
+  const kit = assets.life.snowman.scene.clone();
+  kit.updateMatrixWorld(true);
+  const wear = (n: string, to: THREE.Group) => {
+    const o = kit.getObjectByName(n)!, c = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());
+    if (to !== snowman.head && to !== snowman.body) to.position.copy(c);
+    to.updateMatrixWorld(true); to.attach(o);
+    o.traverse((k) => { k.castShadow = k.receiveShadow = true; });
+  };
+  wear('face', snowman.head); snowman.head.children.at(-1)!.position.z += 0.022; wear('buttons', snowman.body); wear('hat', snowman.hat); wear('nose', snowman.nose); wear('scarf', snowman.scarf); wear('arms', snowman.arms);
+  snowman.root.add(snowman.body, snowman.head, snowman.hat, snowman.nose, snowman.scarf, snowman.arms);
   root.add(snowman.root);
   B.at.identity();
   B.build(root);

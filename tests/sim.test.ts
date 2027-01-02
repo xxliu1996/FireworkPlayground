@@ -69,9 +69,9 @@ describe('点火', () => {
 });
 
 describe('院子', () => {
-  const parts = () => { const g = () => new THREE.Group(), p = { root: g(), body: g(), head: g(), nose: g(), scarf: g(), arms: g() }; p.root.add(p.body, p.head, p.nose, p.scarf, p.arms); return p; };
+  const parts = () => { const g = () => new THREE.Group(), p = { root: g(), body: g(), head: g(), hat: g(), nose: g(), scarf: g(), arms: g() }; p.root.add(p.body, p.head, p.hat, p.nose, p.scarf, p.arms); return p; };
   it('雪人挨几下才散，过一会儿自己堆回来', () => {
-    const w = world(), p = parts(), s = new Snowman(w, p, new THREE.MeshBasicMaterial()), hit = { x: 0.5, y: 0.5, z: 0 };
+    const w = world(), p = parts(), s = new Snowman(w, p, new THREE.MeshBasicMaterial()), hit = { x: 0.45, y: 0.4, z: 0 };
     expect(s.touches(hit)).toBe(true);
     s.bang({ x: 9, y: 0, z: 0 }, 5); expect(s.hurt).toBe(0); // 远处再响也没事
     let n = 0; while (s.stage < 3 && n < 20) { s.bang(hit, 0.25); n++; }
@@ -79,12 +79,15 @@ describe('院子', () => {
     for (let i = 0; i < 60 * 27; i++) { w.update(1 / 60); s.update(1 / 60); }
     expect(s.stage).toBe(0); expect(p.body.visible).toBe(true); expect(p.root.scale.x).toBeCloseTo(1, 2);
   });
-  it('狗听见大响躲进窝，安静了才出来', () => {
-    const w = world(), d = new Dog(w), go = (s: number) => { for (let i = 0; i < s * 60; i++) { w.update(1 / 60); d.update(1 / 60); } };
-    d.hear(0.02, { x: 0, y: 0, z: 0 }); go(1); expect(d.state).toBe('out');
-    d.hear(0.5, { x: 0, y: 0, z: 0 }); go(2); expect(d.state).toBe('hiding');
-    d.hear(0.5, { x: 0, y: 0, z: 0 }); go(5); expect(d.state).toBe('hiding');
-    go(8); expect(d.state).toBe('out');
+  it('狗点引线时站起来，大响就趴下，安静了坐回去；叫它会表演', () => {
+    const clips = ['sitting', 'standing', 'shake', 'rollover', 'play_dead'].map((n) => new THREE.AnimationClip(`0|${n}_0`, 8, [new THREE.NumberKeyframeTrack('.userData[v]', [0, 8], [0, 1])]));
+    const w = world(), d = new Dog(w, { scene: new THREE.Group(), animations: clips }), go = (s: number) => { for (let i = 0; i < s * 60; i++) { w.update(1 / 60); d.update(1 / 60); } }, o = { x: 0, y: 0, z: 0 }, from = { ...d.position };
+    d.hear(0.02, o); go(1); expect(d.state).toBe('sit');
+    d.watch(o); go(1); expect(d.state).toBe('stand'); go(6); expect(d.state).toBe('sit');
+    let barks = 0; w.sound.play = (n) => { if (n === 'bark') barks++; };
+    d.call(); d.call(); go(1); expect([d.state, barks]).toEqual(['trick', 1]); d.hear(0.5, o); go(1); expect(d.state).toBe('down');
+    d.call(); go(4); expect(d.state).toBe('down'); d.hear(0.5, o); go(5); expect(d.state).toBe('down');
+    go(3); expect(d.state).toBe('sit'); expect(d.position).toMatchObject({ x: from.x, z: from.z });
   });
   it('雕出来的曲面是封闭的，法线朝外', () => {
     const g = sculpt(blend(0.1, ball([0, 0, 0], [0.3, 0.3, 0.3]), ball([0.3, 0, 0], [0.2, 0.2, 0.2])), [-0.4, -0.4, -0.4], [0.6, 0.4, 0.4], 0.05, () => 0xffffff), ix = g.index!, p = g.attributes.position!, n = g.attributes.normal!;
@@ -185,7 +188,7 @@ it('大面积闪光每秒不超过 3 次', () => {
 });
 
 it('合成音效有声、不削波、无 NaN', () => {
-  for (const n of ['boom', 'crack', 'pop', 'thump', 'whistle', 'crackle', 'fizz', 'hiss', 'wind', 'light'] as SoundName[]) {
+  for (const n of ['boom', 'crack', 'pop', 'thump', 'whistle', 'crackle', 'fizz', 'hiss', 'wind', 'light', 'step', 'flop'] as Exclude<SoundName, 'bark'>[]) {
     const d = synth(n, 44100);
     let peak = 0;
     for (const v of d) { if (Number.isNaN(v)) throw new Error(n); peak = Math.max(peak, Math.abs(v)); }

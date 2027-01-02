@@ -7,7 +7,7 @@ import { burst } from './fireworks/bursts';
 import type { Entry } from './fireworks/catalog';
 import type { Firework } from './fireworks/Firework';
 import { Rocket, Snapper, Sparkler, YARD } from './fireworks/items';
-import { Ears, Lighter, Luck } from './fireworks/Hands';
+import { Lighter, Luck } from './fireworks/Hands';
 import { World } from './fireworks/world';
 import { Yardlife } from './fireworks/Yardlife';
 import { BLOCKED, HOOKS, buildCourtyard } from './render/courtyard';
@@ -62,13 +62,13 @@ const world: World = new World(sparks, smoke, debris, lights, {
 });
 scene.add(world.plumes.mesh);
 let life: Yardlife | undefined;
-life = new Yardlife(world, yard.snowman, yard.snow, new THREE.Vector3(-3.55, 2.56, -9.36),
+life = new Yardlife(world, yard.snowman, yard.snow, assets.life, new THREE.Vector3(-3.3, 2.35, -9.47),
   [[new THREE.Vector3(0, 3.0, -7.95), 2.1], [new THREE.Vector3(-6.4, 2.75, -2.6), 0.4], [new THREE.Vector3(7.4, 3.4, -6), 1.2]], (k) => yard.jolt(k));
 scene.add(life.group);
 world.onBang = (p, k) => life!.bang(p, k);
 world.solid = (p) => life!.solid(p);
-const lighter = new Lighter(world), ears = new Ears(), luck = new Luck();
-scene.add(lighter.group); camera.add(ears.group);
+const lighter = new Lighter(world), luck = new Luck();
+scene.add(lighter.group);
 
 const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 0.9, luminanceSmoothing: 0.25, intensity: 1.15, radius: 0.72 });
 const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 2 });
@@ -144,7 +144,6 @@ const settings = loadSettings();
 const hud = new Hud(settings, {
   select() { cancelLookUp(); dropSparkler(); charge = -1; },
   sweep, igniteAll, closer: (away) => { if (away) stepBack(); else visit(); },
-  ears() { cover = !cover; },
   photo() { wantPhoto = true; },
   change: applySettings,
 });
@@ -235,7 +234,7 @@ function dolly(delta: number) {
 }
 
 // ───────── 点火：按住烟花 → 走到跟前 → 香头贴上引线 → 着了松手就跑
-let lightFrom: { p: THREE.Vector3; home: number; yaw: number } | undefined, cover = false, running = 0, stride = 0, hintedEars = false;
+let lightFrom: { p: THREE.Vector3; home: number; yaw: number } | undefined, running = 0, stride = 0;
 function goLight(it: Firework) {
   cancelLookUp(); visiting = undefined;
   lightFrom = { p: goal.clone(), home: look.home, yaw: look.yaw };
@@ -272,7 +271,7 @@ function leaveFuse() {
   if (lit || it.state !== 'idle') {
     goal.copy(HOME); face(it.group.position.clone().setY(1.3), goal); look.home = 0.02;
     running = calm.matches ? 0 : 1.5;
-    hud.hint(hintedEars ? '' : '按住空格可以捂耳朵', 5); hintedEars = true;
+    hud.hint('');
   } else {
     if (lightFrom) { goal.copy(lightFrom.p); look.home = lightFrom.home; goalYaw = lightFrom.yaw; } // 视角也转回去，烟花还在鼠标底下
     hud.hint('还没点着呢，按住久一点');
@@ -413,7 +412,7 @@ canvas.addEventListener('pointerdown', (e) => {
     sparkler = new Sparkler(world);
     scene.add(sparkler.group);
     moveSparkler();
-  } else if (hud.current.mode === 'throw') charge = 0;
+  } else if (hud.current.mode === 'throw') { if (pickDog()) life!.dog.call(); else charge = 0; } // 不朝狗扔炮
   else { const it = pickItem(true); if (it) goLight(it); }
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -449,14 +448,13 @@ addEventListener('keydown', (e) => {
   held.add(e.code);
   if (e.repeat) return;
   if (/^Digit[1-8]$/.test(e.code)) hud.slot(Number(e.code.slice(5)) - 1);
-  if (e.code === 'Space') e.preventDefault();
   if (e.code === 'KeyB') hud.toggleLibrary();
   if (e.code === 'KeyF') igniteAll();
   if (e.code === 'KeyC') sweep();
   if (e.code === 'KeyV') { if (visiting) stepBack(); else visit(pickItem(false) ?? pickItem(true)); }
   if (e.code === 'Escape') { hud.toggleSettings(false); hud.toggleLibrary(false); hud.closeCard(0); }
 });
-addEventListener('keyup', (e) => { held.delete(e.code); if (e.code === 'Space') cover = false; });
+addEventListener('keyup', (e) => held.delete(e.code));
 addEventListener('blur', () => held.clear());
 addEventListener('resize', resize);
 document.addEventListener('visibilitychange', () => audio.suspend(document.hidden));
@@ -500,7 +498,7 @@ function takePhoto() {
 const finished = new WeakSet<Firework>(), at = new THREE.Vector3();
 let bubbleAt: THREE.Vector3 | undefined, bubbleLeft = 0;
 life.kid.onSay = (text, p) => { if (!playing) return; $('bubble').hidden = true; $('bubble').textContent = text; bubbleAt = p; bubbleLeft = 2.8; };
-life.snowman.onMoved = () => redrawShadows();
+life.snowman.onMoved = life.dog.onMoved = () => redrawShadows();
 function updateLife(dt: number) {
   life!.update(dt);
   for (const it of items) if (it.state === 'spent' && !finished.has(it)) { // 放完了，墙头叫好
@@ -525,8 +523,6 @@ function step(dt: number) {
   if (charge >= 0) charge += dt * 0.9;
   updateLook(dt);
   updateLight(dt);
-  const shut = cover || held.has('Space');
-  ears.update(dt, shut, camera.aspect, world.time); audio.cover(ears.level);
   updateLife(dt);
   if (sparkler) {
     moveSparkler();
@@ -563,7 +559,6 @@ function loop(now: number) {
   if (real < 0.25) autoQuality(real);
   if (!probe.hold) step(Math.min(real, 0.05));
   frame(real);
-  hud.setEars(items.some((i) => i.state === 'fuse' || i.state === 'burning'), cover);
   hud.setCloser(items.length > 0, !!visiting || goal.distanceTo(HOME) > 1.5);
   $('hud').classList.toggle('quiet', world.skyUntil > world.time || !!sparkler);
   $('hud').classList.toggle('lighting', !!lighter.target);
@@ -591,4 +586,4 @@ start.onclick = () => {
 };
 
 // 仅供自动化测试读取状态
-if (params.has('debug')) Object.assign(window, { __fp: { probe, burst, hud, visit, stepBack, pick: (id: string) => hud.pick(id), frame, items, world, life, lighter, ears, luck, sparks, camera, look, renderer, advance(sec: number) { for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); }, info: () => ({ level, avg, items: items.map((i) => i.state) }) } });
+if (params.has('debug')) Object.assign(window, { __fp: { probe, burst, hud, visit, stepBack, pick: (id: string) => hud.pick(id), frame, items, world, life, lighter, luck, sparks, camera, look, renderer, advance(sec: number) { for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); }, info: () => ({ level, avg, items: items.map((i) => i.state) }) } });

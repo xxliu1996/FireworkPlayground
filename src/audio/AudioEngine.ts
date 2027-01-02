@@ -12,14 +12,14 @@ export interface Sound {
 export const SILENT: Sound = { play() {}, loop: () => ({ stop() {}, gain() {} }) };
 
 const SPEED = 343, MAX_VOICES = 32;
-const VARIANTS: Record<SoundName, number> = { boom: 4, crack: 3, pop: 6, thump: 2, whistle: 2, crackle: 3, fizz: 1, hiss: 1, wind: 1, light: 1, buzz: 1, step: 4, bark: 3, flop: 2 };
+/** 真实录音，合成不像的才用 */
+const RECORDED = { bark: 3 };
+const VARIANTS: Record<Exclude<SoundName, keyof typeof RECORDED>, number> = { boom: 4, crack: 3, pop: 6, thump: 2, whistle: 2, crackle: 3, fizz: 1, hiss: 1, wind: 1, light: 1, buzz: 1, step: 4, flop: 2 };
 
 export class AudioEngine implements Sound {
   private ctx?: AudioContext;
   private master?: GainNode;
   private wet?: ConvolverNode;
-  private ears?: BiquadFilterNode;
-  private covered = 0;
   private buffers = new Map<SoundName, AudioBuffer[]>();
   private voices = 0;
   private volume = 0.8;
@@ -34,15 +34,17 @@ export class AudioEngine implements Sound {
     comp.threshold.value = -14; comp.ratio.value = 6; comp.attack.value = 0.002; comp.release.value = 0.2;
     this.master = ctx.createGain();
     this.master.gain.value = this.volume;
-    this.ears = ctx.createBiquadFilter();
-    this.ears.type = 'lowpass'; this.ears.frequency.value = 20000;
-    this.master.connect(this.ears).connect(comp).connect(ctx.destination);
-    for (const n of Object.keys(VARIANTS) as SoundName[]) {
+    this.master.connect(comp).connect(ctx.destination);
+    for (const n of Object.keys(VARIANTS) as (keyof typeof VARIANTS)[]) {
       this.buffers.set(n, Array.from({ length: VARIANTS[n] }, () => {
         const d = synth(n, ctx.sampleRate), b = ctx.createBuffer(1, d.length, ctx.sampleRate);
         b.getChannelData(0).set(d);
         return b;
       }));
+    }
+    for (const n of Object.keys(RECORDED) as (keyof typeof RECORDED)[]) for (let i = 0; i < RECORDED[n]; i++) {
+      // 没下载到就不出声，不影响别的
+      void fetch(`./assets/life/${n}${i}.mp3`).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).then((b) => { this.buffers.set(n, [...(this.buffers.get(n) ?? []), b]); }, () => {});
     }
     // 院墙和村庄的回声
     const len = Math.floor(ctx.sampleRate * 1.9), ir = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -65,14 +67,7 @@ export class AudioEngine implements Sound {
 
   setVolume(v: number) {
     this.volume = v;
-    if (this.ctx && this.master) this.master.gain.setTargetAtTime(v * (1 - 0.55 * this.covered), this.ctx.currentTime, 0.03);
-  }
-  /** 捂耳朵：0 不捂，1 捂严，只剩闷闷的低音 */
-  cover(k: number) {
-    if (!this.ctx || !this.ears || !this.master || Math.abs(k - this.covered) < 0.01) return;
-    this.covered = k;
-    this.ears.frequency.setTargetAtTime(20000 * (380 / 20000) ** k, this.ctx.currentTime, 0.03);
-    this.master.gain.setTargetAtTime(this.volume * (1 - 0.55 * k), this.ctx.currentTime, 0.03);
+    if (this.ctx && this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.03);
   }
   suspend(yes: boolean) { if (this.ctx) void (yes ? this.ctx.suspend() : this.ctx.resume()); }
 
@@ -91,9 +86,10 @@ export class AudioEngine implements Sound {
 
   play(n: SoundName, p: P3, o: PlayOptions = {}) {
     const ctx = this.ctx;
-    if (!ctx || ctx.state !== 'running' || (this.voices >= MAX_VOICES && !o.priority)) return;
+    const takes = this.buffers.get(n);
+    if (!ctx || !takes || ctx.state !== 'running' || (this.voices >= MAX_VOICES && !o.priority)) return;
     const c = this.chain(p, o.gain ?? 1), s = ctx.createBufferSource();
-    s.buffer = pick(this.buffers.get(n)!);
+    s.buffer = pick(takes);
     s.playbackRate.value = (o.rate ?? 1) * range(0.92, 1.08);
     s.connect(c.f);
     c.pan.connect(this.wet!);

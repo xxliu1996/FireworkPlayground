@@ -33,12 +33,11 @@ export class Hud {
   current: Entry;
 
   constructor(readonly settings: Settings, private on: {
-    select(e: Entry): void; sweep(): void; igniteAll(): void; closer(away: boolean): void; ears(): void; photo(): void; change(s: Settings, muted: boolean): void;
+    select(e: Entry): void; sweep(): void; igniteAll(): void; closer(away: boolean): void; photo(): void; change(s: Settings, muted: boolean): void;
   }) {
     this.current = find(settings.bar.includes('fountain') ? 'fountain' : settings.bar[0]!)!;
     this.buildLibrary();
     $('closer').onclick = () => { this.on.closer(this.away); $('closer').blur(); };
-    $('ears').onclick = () => { this.on.ears(); $('ears').blur(); };
     this.drawBar();
     $('card').onpointerenter = () => clearTimeout(this.cardTimer);
     $('card').onpointerleave = () => this.closeCard();
@@ -161,13 +160,6 @@ export class Hud {
     this.away = away;
     b.hidden = !any && !away;
     if (b.firstChild!.textContent !== label) b.firstChild!.textContent = label;
-  }
-  /** 有东西要响了才给出“捂耳朵” */
-  setEars(any: boolean, on: boolean) {
-    const b = $('ears');
-    b.hidden = !any && !on;
-    b.setAttribute('aria-pressed', String(on));
-    if (b.firstChild!.textContent !== (on ? '放下手' : '捂耳朵')) b.firstChild!.textContent = on ? '放下手' : '捂耳朵';
   }
   get libraryOpen() { return !$('library').hidden; }
   toggleLibrary(open = !this.libraryOpen) {

@@ -75,25 +75,6 @@ export class Lighter {
 }
 const SPIT: SparkStyle = { life: 0.28, drag: 3, size: 0.0034, trail: 0.03, grav: 0.6, flicker: 0.4, from: [6, 4, 1.6], to: [3, 0.7, 0.1], ground: true };
 
-/** 捂耳朵：两只手从画面两边合上来 */
-export class Ears {
-  readonly group = new THREE.Group();
-  /** 0 放下，1 捂严 */
-  level = 0;
-  private hands = [-1, 1].map((s) => { const g = mitten(s); this.group.add(g); return { g, s }; });
-  constructor() { this.group.visible = false; }
-  update(dt: number, on: boolean, aspect: number, time: number) {
-    this.level += ((on ? 1 : 0) - this.level) * (1 - Math.exp(-11 * dt));
-    if (!on && this.level < 0.01) this.level = 0;
-    this.group.visible = this.level > 0;
-    const edge = Math.tan((62 * Math.PI) / 360) * aspect * 0.24, k = 1 - this.level;
-    for (const { g, s } of this.hands) {
-      g.position.set(s * (edge + 0.006 + k * 0.1), -0.035 - k * 0.26 + Math.sin(time * 9 + s) * 0.0012, -0.24);
-      g.rotation.set(0.25, s * -1.05, s * 0.22);
-    }
-  }
-}
-
 /** 亲手点的烟花偶尔会出岔子；头三次不出，免得新手以为坏了 */
 export class Luck {
   private n = 0;
