@@ -1,5 +1,5 @@
 import { TRACKS } from '../audio/Music';
-import { encode, LIMIT, SHOW_MUSIC, SKY, tidy, type Wish } from '../show/wish';
+import { encode, HOURS, LIMIT, SHOW_MUSIC, SKY, tidy, type Wish } from '../show/wish';
 import { $, type Hud } from './hud';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', cls = '') => { const e = document.createElement(tag); e.textContent = text; e.className = cls; return e; };
@@ -27,19 +27,18 @@ export function wireWish(hud: Hud, preview: (w: Wish) => void) {
   const note = $('wish-note');
   const stale = () => { $('wish-out').hidden = true; note.textContent = ''; $('wish-credit').replaceChildren(...showCredit(box('wish-music').value)); };
   $('wish-form').oninput = stale; stale();
-  const shown = () => { box('wish-url').value = url(); $('wish-out').hidden = false; };
+  const shown = () => { $('wish-out').hidden = false; return (box('wish-url').value = url()); };
   const copy = async () => {
-    shown();
-    try { await navigator.clipboard.writeText(url()); note.textContent = '链接复制好了，去聊天窗口里粘贴'; }
+    const link = shown();
+    try { await navigator.clipboard.writeText(link); note.textContent = `链接复制好了，去聊天窗口里粘贴。${HOURS} 小时内有效`; }
     catch { box('wish-url').focus(); box('wish-url').select(); note.textContent = '这个浏览器不让自动复制，长按上面的链接来复制'; }
   };
   $('wish-form').onsubmit = (e) => { e.preventDefault(); void copy(); };
   $('wish-try').onclick = () => { $<HTMLDialogElement>('sheet').close(); preview(read()); };
   $('wish-share').hidden = !navigator.share;
   $('wish-share').onclick = () => {
-    shown();
-    const w = read();
-    void navigator.share({ title: '请你看烟花', text: `${w.to ? `${w.to}，` : ''}请你看一场烟花`, url: url() }).catch((e: Error) => { if (e.name !== 'AbortError') void copy(); });
+    const link = shown(), w = read();
+    void navigator.share({ title: '请你看烟花', text: `${w.to ? `${w.to}，` : ''}请你看一场烟花`, url: link }).catch((e: Error) => { if (e.name !== 'AbortError') void copy(); });
   };
   $('open-wish').onclick = () => { hud.openSheet('wish'); $('open-wish').blur(); };
 }

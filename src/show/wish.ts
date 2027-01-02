@@ -13,18 +13,29 @@ export function tidy(w: Partial<Record<keyof Wish, unknown>>): Wish {
     music: SHOW_MUSIC.includes(w.music as string) ? (w.music as string) : SHOW_MUSIC[0]!,
   };
 }
-export function encode(w: Wish): string {
-  const t = tidy(w), bytes = new TextEncoder().encode(JSON.stringify([t.to, t.from, t.text, t.sky, t.music]));
+/** 链接能用多久；时间写在链接里，打开时按对方手机的钟来算 */
+export const HOURS = 24;
+/** 加上有效期之前发出去的链接没写时间，统一从这一刻算起 */
+const BEFORE = 1798873200;
+export function encode(w: Wish, now = Date.now()): string {
+  const t = tidy(w), bytes = new TextEncoder().encode(JSON.stringify([t.to, t.from, t.text, t.sky, t.music, Math.floor(now / 1000)]));
   return '#w=' + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-export function decode(hash: string): Wish | undefined {
+function unpack(hash: string): unknown[] | undefined {
   const m = /^#w=([\w-]{4,2000})/.exec(hash);
   if (!m) return;
   try {
     const raw = atob(m[1]!.replace(/-/g, '+').replace(/_/g, '/')), a: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(raw, (c) => c.charCodeAt(0))));
-    if (!Array.isArray(a)) return;
-    return tidy({ to: a[0], from: a[1], text: a[2], sky: a[3], music: a[4] });
+    return Array.isArray(a) ? a : undefined;
   } catch { return; }
+}
+export function decode(hash: string): Wish | undefined {
+  const a = unpack(hash);
+  return a && tidy({ to: a[0], from: a[1], text: a[2], sky: a[3], music: a[4] });
+}
+export function expired(hash: string, now = Date.now()): boolean {
+  const at = unpack(hash)?.[5];
+  return now / 1000 - (typeof at === 'number' ? at : BEFORE) >= HOURS * 3600;
 }
 
 /** 抬头里自带的标点去掉，免得写出“妈妈：：” */

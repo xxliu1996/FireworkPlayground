@@ -4,17 +4,23 @@ import { groundHeight } from './terrain';
 
 const PAPER = 3600, SCORCH = 48;
 
-/** 红纸屑与焦痕：只有还在飞的纸屑才计算 */
+/** 落地后留几秒，再用几秒缩没 */
+const KEEP = 5, PAPER_FADE = 1.2, SCORCH_FADE = 4;
+
+/** 红纸屑与焦痕：飞的时候算轨迹，落地后过几秒自己消失 */
 export class Debris {
   readonly group = new THREE.Group();
   private paper: THREE.InstancedMesh;
   private scorch: THREE.InstancedMesh;
   private flying = new Map<number, { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: number }>();
+  /** 落了地的：序号 → 已经躺了几秒。一开始给个随机的零头，免得一齐消失 */
+  private resting = new Map<number, number>();
+  private burnt = new Map<number, number>();
   private sizes = new Float32Array(PAPER);
   private head = 0;
   private scorchHead = 0;
   private o = new THREE.Object3D();
-  count = 0;
+  get count() { return this.flying.size + this.resting.size; }
 
   constructor() {
     // 撕碎的纸片：不规则边缘，带卷曲
@@ -45,8 +51,8 @@ export class Debris {
     for (let i = 0; i < PAPER; i++) this.paper.setMatrixAt(i, zero);
     for (let i = 0; i < SCORCH; i++) this.scorch.setMatrixAt(i, zero);
     this.paper.instanceMatrix.needsUpdate = this.scorch.instanceMatrix.needsUpdate = true;
-    this.flying.clear();
-    this.count = this.paper.count = this.head = 0;
+    this.flying.clear(); this.resting.clear(); this.burnt.clear();
+    this.paper.count = this.head = 0;
   }
 
   burst(p: { x: number; y: number; z: number }, n: number, speed = 2.4) {
@@ -56,9 +62,9 @@ export class Debris {
         p: new THREE.Vector3(p.x, p.y, p.z), v: new THREE.Vector3(Math.cos(a) * s, range(-0.3, 1) * speed, Math.sin(a) * s),
         r: new THREE.Euler(rand() * 6, rand() * 6, rand() * 6), w: range(4, 14),
       });
+      this.resting.delete(this.head);
+      this.paper.count = Math.max(this.paper.count, this.head + 1); // 只画飞出来过的
       this.head = (this.head + 1) % PAPER;
-      this.count = Math.min(this.count + 1, PAPER);
-      this.paper.count = this.count; // 只画飞出来过的
     }
   }
 
@@ -69,10 +75,30 @@ export class Debris {
     this.o.updateMatrix();
     this.scorch.setMatrixAt(this.scorchHead, this.o.matrix);
     this.scorch.instanceMatrix.needsUpdate = true;
+    this.burnt.set(this.scorchHead, 0);
     this.scorchHead = (this.scorchHead + 1) % SCORCH;
   }
 
+  /** 躺够了就一点点缩小，缩没了返回后清掉 */
+  private fade(mesh: THREE.InstancedMesh, list: Map<number, number>, dt: number, span: number) {
+    const m = mesh.instanceMatrix.array;
+    let moved = false;
+    for (const [i, age] of list) {
+      const now = age + dt;
+      list.set(i, now);
+      if (now <= KEEP) continue;
+      const left = Math.max(0, 1 - (now - KEEP) / span), k = left / (1 - Math.max(0, age - KEEP) / span);
+      for (let j = 0; j < 11; j++) m[i * 16 + j]! *= k;
+      if (!left) list.delete(i);
+      moved = true;
+    }
+    if (moved) mesh.instanceMatrix.needsUpdate = true;
+  }
+
   update(dt: number) {
+    this.fade(this.scorch, this.burnt, dt, SCORCH_FADE);
+    this.fade(this.paper, this.resting, dt, PAPER_FADE);
+    if (!this.count) this.paper.count = this.head = 0;
     if (!this.flying.size) return;
     for (const [i, f] of this.flying) {
       const drag = Math.exp(-2.6 * dt);
@@ -81,7 +107,7 @@ export class Debris {
       f.p.addScaledVector(f.v, dt);
       f.r.x += f.w * dt; f.r.y += f.w * 0.6 * dt;
       const gy = f.p.y < 0.6 ? groundHeight(f.p.x, f.p.z) : 0, landed = f.p.y <= gy + 0.01;
-      if (landed) { f.p.y = gy + 0.008 + rand() * 0.012; f.r.set(-Math.PI / 2 + range(-0.2, 0.2), range(-0.2, 0.2), rand() * 6); this.flying.delete(i); }
+      if (landed) { f.p.y = gy + 0.008 + rand() * 0.012; f.r.set(-Math.PI / 2 + range(-0.2, 0.2), range(-0.2, 0.2), rand() * 6); this.flying.delete(i); this.resting.set(i, range(-1.5, 0)); }
       this.o.position.copy(f.p); this.o.rotation.copy(f.r); this.o.scale.setScalar(this.sizes[i]!); this.o.updateMatrix();
       this.paper.setMatrixAt(i, this.o.matrix);
     }

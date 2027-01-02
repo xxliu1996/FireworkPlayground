@@ -116,6 +116,12 @@ async function wish({ page, shot, go, hold, ok }, tall) {
   await page.locator('#wish-skies button').nth(2).click();
   await page.locator('#wish-form button.main').click(); await page.waitForSelector('#wish-out:not([hidden])');
   const link = await page.inputValue('#wish-url'); ok(/#w=[\w-]+$/.test(link), '链接不对 ' + link); await shot('link');
+  // 过了 24 小时再打开
+  ok((await page.textContent('#wish-note')).includes('24 小时'), '没说有效期');
+  const stale = JSON.parse(Buffer.from(link.split('#w=')[1], 'base64url')); stale[5] -= 24 * 3600 + 5;
+  await page.goto(link.split('#')[0] + '?debug&calm&late#w=' + Buffer.from(JSON.stringify(stale)).toString('base64url'));
+  await page.waitForSelector('#start:enabled'); ok((await page.textContent('#intro-title')) === '祝福已过期', '过期的链接不该能看'); await shot('late');
+  await tap('#start'); await page.waitForSelector('#intro', { state: 'hidden' }); ok(await page.isVisible('#hud') && !(await page.isVisible('#show')), '过期后应进普通院子');
   // 对方打开
   await page.goto(link.replace('#', '?debug&calm&seed=7#'));
   await page.waitForSelector('#start:enabled'); ok((await page.textContent('#intro-title')) === '妈妈 亲启' && (await page.textContent('#intro-sub')).includes('小明'), '开场没写是谁送的'); ok(/Milman.*MacLeod/.test(await page.textContent('#intro-credit')), '没注明音乐来源'); await shot('open');
@@ -137,6 +143,9 @@ async function wish({ page, shot, go, hold, ok }, tall) {
   await page.locator('.track input[value=none]').click(); ok(await fp(() => window.__fp.music.id) === 'none', '音乐没关掉');
 }
 
+/** 放完的会自己消失，所以看放完过几个，并且院子里没有还在放的 */
+const over = (i, n) => i.fired >= n && i.items.every((x) => x === 'spent');
+
 const scenes = {
   wish: (t) => wish(t, false),
   phonewish: (t) => wish(t, true),
@@ -145,7 +154,7 @@ const scenes = {
     await t.page.mouse.click(620, 560); await t.go(6); await t.shot('fountain');
     t.ok((await t.info()).items[0] === 'burning', '喷泉应在燃烧');
     await t.page.keyboard.press('2'); await t.page.mouse.click(860, 600); await t.go(0.72); await t.shot('snapper');
-    await t.go(16); t.ok((await t.info()).items[0] === 'spent', '喷泉应燃尽');
+    await t.go(16); t.ok(over(await t.info(), 1), '喷泉应燃尽');
     await t.page.keyboard.press('KeyC'); t.ok((await t.info()).items.length === 0, '扫地后应清空');
     await t.page.click('#photo'); await t.go(0.1); await t.page.waitForSelector('#shot'); await t.shot('photo');
     const [dl] = await Promise.all([t.page.waitForEvent('download'), t.page.click('#shot-save')]);
@@ -157,22 +166,23 @@ const scenes = {
     for (let i = 0; i <= 46; i++) { const a = i / 46 * Math.PI * 2; await t.page.mouse.move(700 + 190 * Math.sin(a) ** 3, 360 - 12 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))); }
     await t.shot('sparkler'); await t.page.mouse.up();
     await t.page.keyboard.press('5'); await t.page.mouse.click(1130, 330); await t.go(4.5); await t.shot('crackers');
-    await t.go(9); await t.shot('crackers-end');
-    t.ok((await t.info()).items.join() === 'spent', '鞭炮应挂上并炸完');
+    await t.go(9); await t.shot('crackers-end'); const left = (await t.info()).paper;
+    t.ok(over(await t.info(), 1), '鞭炮应挂上并炸完'); t.ok(left > 200, '刚炸完应有一地纸屑：' + left);
+    await t.go(16); await t.shot('tidy'); const i = await t.info(); t.ok(!i.items.length && !i.paper, `空壳和纸屑应自己消失：${i.items} ${i.paper}`);
   },
   async sky(t) {
     await t.page.keyboard.press('3'); await t.page.mouse.click(780, 520); await t.go(2.55); await t.shot('rocket'); await t.go(5);
-    t.ok((await t.info()).items[0] === 'spent', '窜天猴应升空');
+    t.ok(over(await t.info(), 1), '窜天猴应升空');
     await t.page.keyboard.press('6'); await t.go(2); await t.page.mouse.click(720, 545); await t.go(1);
     for (let i = 0; i < 8; i++) { await t.go(2.13); await t.shot(`cake-${i}`); }
-    await t.go(8); t.ok((await t.info()).items.every((x) => x === 'spent'), '礼花应放完');
+    await t.go(8); t.ok(over(await t.info(), 2), '礼花应放完');
   },
   async critters(t) {
     await t.hold();
     for (const [id, x] of [['bees', 420], ['spinners', 640], ['hen', 830], ['dog', 1010]]) { await t.pick(id); await t.page.mouse.click(x, 575); }
     t.ok((await t.info()).items.length === 4, '四样都应放下');
     for (let i = 0; i < 4; i++) { await t.go(2.1); await t.shot(String(i)); }
-    await t.go(10); await t.shot('end'); t.ok((await t.info()).items.every((x) => x === 'spent'), '都应放完');
+    await t.go(10); await t.shot('end'); t.ok(over(await t.info(), 4), '都应放完');
   },
   async menu(t) {
     // 图标都拍好了，不是空白。这里只看菜单，院子用低画质省显卡
@@ -195,13 +205,13 @@ const scenes = {
   },
   async near(t) {
     await t.hold();
-    const cam = () => t.page.evaluate(() => { const c = window.__fp.camera.position, i = window.__fp.items.at(-1).group.position; return Math.hypot(c.x - i.x, c.z - i.z); });
+    const cam = () => t.page.evaluate(() => { const c = window.__fp.camera.position, i = (window.__spot = window.__fp.items.at(-1)?.group.position.clone() ?? window.__spot); return Math.hypot(c.x - i.x, c.z - i.z); });
     for (const [id, x, times] of [['hen', 500, [3, 3]], ['dog', 940, [3.5, 5]], ['spinners', 720, [3]]]) {
       await t.pick(id); await t.page.mouse.click(x, 575);
       const far = await cam(); await t.page.keyboard.press('v');
       for (const [i, s] of times.entries()) { await t.go(s); await t.shot(`${id}-${i}`); }
       const d = await cam(); t.ok(d < 1.8 && d < far, `${id} 应走到跟前：${d}`);
-      await t.page.click('#closer'); await t.go(3); t.ok(await cam() > d + 1, `${id} 应能站回去`);
+      if (await t.page.isVisible('#closer')) await t.page.click('#closer'); await t.go(3); t.ok(await cam() > d + 1, `${id} 应能站回去`);
     }
     // 点一下放好的烟花也能凑近；滚轮能走近
     await t.go(12); await t.page.mouse.move(500, 560); const a = await cam();
@@ -217,13 +227,13 @@ const scenes = {
     await t.hold();
     await t.pick('football'); await t.page.mouse.click(720, 560); await t.page.mouse.click(980, 560); await t.go(1.7);
     for (const [n, d] of [['smoke', 1.2], ['spin', 3], ['tint', 2.6], ['ring', 4], ['tree', 5], ['boom', 4.35]]) { await t.go(d); await t.shot(n); }
-    await t.go(7); t.ok((await t.info()).items.join() === 'spent,spent', '足球应放完');
+    await t.go(7); t.ok(over(await t.info(), 2), '足球应放完'); await t.go(7); t.ok((await t.info()).items.length === 0, '空壳应自己消失');
   },
   async clouds(t) {
     await t.hold();
     await t.pick('clouds'); await t.page.mouse.click(720, 560); await t.go(3.9);
     for (let i = 0; i < 6; i++) { await t.go(i ? 1.7 : 0.4); await t.shot(String(i)); }
-    await t.go(10); t.ok((await t.info()).items[0] === 'spent', '祥云应放完');
+    await t.go(10); t.ok(over(await t.info(), 1), '祥云应放完'); await t.go(7); t.ok((await t.info()).items.length === 0, '空壳应自己消失');
   },
   async library(t) {
     await t.page.evaluate(() => { document.querySelector('[name=quality][value=low]').click(); });
@@ -327,7 +337,7 @@ for (const [id, name, times, end] of [
   await t.hold(); await t.pick(id); await t.page.mouse.click(720, 560);
   let at = 0;
   for (const [i, x] of times.entries()) { await t.go(x - at); at = x; await t.shot(String(i)); }
-  await t.go(end - at); t.ok((await t.info()).items.join() === 'spent', name + '应放完');
+  await t.go(end - at); t.ok(over(await t.info(), 1), name + '应放完'); await t.go(7); t.ok((await t.info()).items.length === 0, '空壳应自己消失');
 };
 
 let failed = false;

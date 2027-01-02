@@ -10,7 +10,7 @@ import { Debris } from '../src/render/Debris';
 import { FlashLimiter, LightPool } from '../src/render/LightPool';
 import { World } from '../src/fireworks/world';
 import { CATALOG } from '../src/fireworks/catalog';
-import { addressee, columns, decode, encode, spring, tidy } from '../src/show/wish';
+import { addressee, columns, decode, encode, expired, spring, tidy } from '../src/show/wish';
 import { Windmill } from '../src/fireworks/barrages';
 import { Lighter, Luck } from '../src/fireworks/Hands';
 import { Fountain, Rocket } from '../src/fireworks/items';
@@ -220,5 +220,18 @@ describe('祝福链接', () => {
     expect(columns('新的一年，平平安安，顺顺利利。')).toEqual(['新的一年', '平平安安', '顺顺利利']);
     expect(columns('没有标点的一段话')).toEqual(['没有标点的一段话']);
     expect(spring(new Date(2027, 0, 2))).toBe('丁未新春'); expect(spring(new Date(2026, 11, 31))).toBe('丁未新春');
+  });
+  it('链接 24 小时后过期；没写时间的老链接也会过期', () => {
+    const t = Date.UTC(2027, 1, 6), h = encode(w, t), hour = 3600e3;
+    expect(expired(h, t)).toBe(false); expect(expired(h, t + 23.9 * hour)).toBe(false); expect(expired(h, t + 24 * hour)).toBe(true);
+    const old = '#w=' + btoa(JSON.stringify(['a', 'b', 'c', 'd', 'none']));
+    expect(decode(old)?.to).toBe('a'); expect(expired(old, Date.UTC(2027, 0, 1, 12))).toBe(false); expect(expired(old, t)).toBe(true);
+  });
+  it('纸屑和焦痕落地几秒后自己没了', () => {
+    const d = new Debris(); d.burst({ x: 0, y: 0.5, z: 0 }, 300); d.mark(0, 0, 1);
+    for (let i = 0; i < 60 * 4; i++) d.update(1 / 60);
+    expect(d.count).toBe(300);
+    for (let i = 0; i < 60 * 8; i++) d.update(1 / 60);
+    expect(d.count).toBe(0); d.burst({ x: 0, y: 0.5, z: 0 }, 5); expect(d.count).toBe(5);
   });
 });

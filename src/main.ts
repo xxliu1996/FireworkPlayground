@@ -21,7 +21,7 @@ import { SparkSystem } from './render/SparkSystem';
 import { PHONE, $, Hud, loadSettings, type Settings } from './ui/hud';
 import { showCredit, wireMusic, wireWish } from './ui/wishes';
 import { Show } from './show/Show';
-import { addressee, columns, decode, spring, type Wish } from './show/wish';
+import { addressee, columns, decode, expired, HOURS, spring, type Wish } from './show/wish';
 
 const params = new URLSearchParams(location.search);
 
@@ -597,6 +597,21 @@ function takePhoto() {
 
 // ───────── 院子里的动静
 const finished = new WeakSet<Firework>(), at = new THREE.Vector3();
+/** 放完的空壳留几秒，再沉进雪里；挂着的往上收 */
+const LINGER = 5, SINK = 1.4, leaving = new Map<Firework, { t: number; y: number; depth: number }>();
+let fired = 0;
+function tidyUp(dt: number) {
+  for (const [it, l] of leaving) {
+    if (!items.includes(it)) { leaving.delete(it); continue; }
+    l.t += dt;
+    const k = Math.min(1, l.t / SINK) ** 2;
+    if (l.y > 1) it.group.scale.setScalar(Math.max(0.001, 1 - k)); else it.group.position.y = l.y - l.depth * k;
+    if (k === 1) { leaving.delete(it); remove(it); redrawShadows(); }
+  }
+}
+function leave(it: Firework) {
+  if (items.includes(it)) leaving.set(it, { t: 0, y: it.group.position.y, depth: Math.max(0.2, new THREE.Box3().setFromObject(it.group).max.y - it.group.position.y) + 0.1 });
+}
 let bubbleAt: THREE.Vector3 | undefined, bubbleLeft = 0;
 life.kid.onSay = (text, p) => { if (!playing) return; $('bubble').hidden = true; $('bubble').textContent = text; bubbleAt = p; bubbleLeft = 2.8; };
 life.snowman.onMoved = life.dog.onMoved = () => redrawShadows();
@@ -605,11 +620,13 @@ function updateLife(dt: number) {
   hud.coach(lighter.target ? (lighter.lit ? 2 : 1) : items.some((i) => i.state === 'idle') ? 1 : 0);
   life!.update(dt);
   for (const it of items) if (it.state === 'spent' && !finished.has(it)) { // 放完了，墙头叫好
-    finished.add(it);
+    finished.add(it); fired++;
+    world.after(LINGER, () => leave(it));
     const e = entries.get(it);
     if (e && !show) hud.mark(e.id);
     world.after(e?.kind === '升空' ? 2.6 : 0.8, () => life!.kid.applaud(e?.kind === '响炮'));
   }
+  tidyUp(dt);
   bubbleLeft -= dt;
   const b = $('bubble');
   if (!bubbleAt || bubbleLeft <= 0) { b.hidden = true; return; }
@@ -679,7 +696,7 @@ requestAnimationFrame((t) => { last = t; loop(t); });
 const start = $<HTMLButtonElement>('start');
 start.disabled = false;
 /** 点开祝福链接进来的 */
-const received = decode(location.hash);
+const opened = decode(location.hash), late = !!opened && expired(location.hash), received = late ? undefined : opened;
 start.textContent = received ? '点开看烟花' : '进院子';
 if (received) music.preload(received.music);
 start.onclick = () => {
@@ -756,7 +773,12 @@ if (received) {
   $('intro-title').textContent = addressee(received) ? `${addressee(received)} 亲启` : '新春贺帖';
   $('intro-sub').textContent = received.from ? `${received.from} 恭贺新春，备了一场烟花` : '恭贺新春，备了一场烟花';
   $('intro-credit').replaceChildren(...showCredit(received.music));
+} else if (late) {
+  document.body.classList.add('received');
+  $('intro-title').textContent = '祝福已过期';
+  $('intro-sub').textContent = `${opened.from ? `${opened.from} 的` : '这份'}祝福只能看 ${HOURS} 小时。请对方再发一条，或者自己进院子放几个`;
+  history.replaceState(null, '', location.pathname + location.search);
 }
 
 // 仅供自动化测试读取状态
-if (params.has('debug')) Object.assign(window, { __fp: { music, get show() { return show; }, startShow, probe, burst, hud, visit, stepBack, pick: (id: string) => hud.pick(id), frame, items, world, life, lighter, luck, sparks, camera, look, renderer, advance(sec: number) { for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); }, info: () => ({ level, avg, items: items.map((i) => i.state) }) } });
+if (params.has('debug')) Object.assign(window, { __fp: { music, get show() { return show; }, startShow, probe, burst, hud, visit, stepBack, pick: (id: string) => hud.pick(id), frame, items, world, life, lighter, luck, sparks, camera, look, renderer, advance(sec: number) { for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); }, info: () => ({ fired, paper: debris.count, level, avg, items: items.map((i) => i.state) }) } });
