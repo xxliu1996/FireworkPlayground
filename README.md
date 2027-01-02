@@ -31,6 +31,13 @@
 
 第一次进院子会一步步教点火；右上角“指南”里有点火步骤、各种玩法和按键表，和“设置”“关于”在同一个面板里。
 
+点右上角“祝福”写一份祝福，复制链接发出去：对方点开会自动放一场踩着音乐的烟花，你写的字在天上炸开，最后亮出贺卡。内容都在链接里，不经过服务器。
+
+背景音乐在“音乐”里换，也可以用自己的音频文件（只在本机播放）：
+
+- [Shenyang](https://incompetech.com/)，Kevin MacLeod（incompetech.com），[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，有压缩
+- [Also sprach Zarathustra](https://www.youtube.com/watch?v=9K3GQdD30F0)，理查·施特劳斯作曲，Philip Milman 指挥，Lud and Schlatt's Musical Emporium 发布，[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)，有裁剪和压缩
+
 下方可以放 8 样，点“烟花库”随时更换，会自动记住。鼠标停在菜单上可以看 3D 模型，拖动旋转、滚轮放大。放过的烟花会在烟花库里盖个章。
 
 ## 开发

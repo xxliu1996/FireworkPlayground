@@ -81,6 +81,15 @@ export class AudioEngine implements Sound {
     this.loop('wind', this.listener, 0.05);
   }
 
+  /** 把背景音乐接进来。走同一个压缩器，鞭炮一响音乐自然让一让 */
+  route(el: HTMLMediaElement): GainNode | undefined {
+    if (!this.ctx || !this.master) return;
+    const g = this.ctx.createGain();
+    g.gain.value = 0;
+    this.ctx.createMediaElementSource(el).connect(g).connect(this.master);
+    return g;
+  }
+
   setVolume(v: number) {
     this.volume = v;
     if (this.ctx && this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.03);

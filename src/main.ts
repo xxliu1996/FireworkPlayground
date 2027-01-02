@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { N8AOPostPass } from 'n8ao';
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect } from 'postprocessing';
 import { AudioEngine } from './audio/AudioEngine';
+import { Music } from './audio/Music';
 import { range, seed } from './core/random';
 import { burst } from './fireworks/bursts';
-import type { Entry } from './fireworks/catalog';
+import { CATALOG, type Entry } from './fireworks/catalog';
 import type { Firework } from './fireworks/Firework';
 import { Rocket, Snapper, Sparkler, YARD } from './fireworks/items';
 import { Lighter, Luck } from './fireworks/Hands';
@@ -18,6 +19,9 @@ import { LightPool } from './render/LightPool';
 import { SmokeSystem } from './render/SmokeSystem';
 import { SparkSystem } from './render/SparkSystem';
 import { PHONE, $, Hud, loadSettings, type Settings } from './ui/hud';
+import { credit, wireMusic, wireWish } from './ui/wishes';
+import { Show } from './show/Show';
+import { decode, type Wish } from './show/wish';
 
 const params = new URLSearchParams(location.search);
 
@@ -53,7 +57,7 @@ scene.fog = new THREE.FogExp2(0x0d1426, 0.0085);
   scene.environmentIntensity = 1.6;
   pm.dispose();
 }
-const lights = new LightPool(), smoke = new SmokeSystem(lights), sparks = new SparkSystem(), debris = new Debris(), audio = new AudioEngine();
+const lights = new LightPool(), smoke = new SmokeSystem(lights), sparks = new SparkSystem(), debris = new Debris(), audio = new AudioEngine(), music = new Music(audio);
 scene.add(yard.root, lights.group, smoke.mesh, sparks.mesh, debris.group);
 // 院子里的活物也听得见每一声响
 const world: World = new World(sparks, smoke, debris, lights, {
@@ -98,6 +102,8 @@ function resize() {
 function applySettings(s: Settings, muted = false) {
   audio.setVolume(muted ? 0 : s.volume);
   lights.reduceFlash = s.reduceFlash;
+  music.volume(s.musicVolume);
+  if (playing && !show) music.play(s.music);
   bloom.intensity = s.reduceFlash ? 0.6 : 1.15;
   const next = s.quality === 'auto' ? level : s.quality;
   if (next !== level) { level = next; resize(); }
@@ -124,6 +130,9 @@ function autoQuality(dt: number) {
     resize();
   }
 }
+
+/** 正在放给人看的祝福烟花 */
+let show: Show | undefined;
 
 // ───────── 院子里的东西
 const MAX_ITEMS = 24;
@@ -460,7 +469,7 @@ canvas.addEventListener('pointerdown', (e) => {
   hud.toggleLibrary(false); pullTilt(false);
   setMouse(e);
   down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, button: e.button };
-  if (e.button !== 0) return;
+  if (e.button !== 0 || show) return; // 看祝福时只能转头
   if (hud.current.mode === 'hold') {
     dropSparkler();
     sparkler = new Sparkler(world); hud.mark('sparkler');
@@ -480,7 +489,7 @@ canvas.addEventListener('pointermove', (e) => {
   const dx = e.clientX - down.lx, dy = e.clientY - down.ly; // Safari 的触摸事件没有 movementX
   down.lx = e.clientX; down.ly = e.clientY;
   if (lighter.target) { lighter.nudge(dx, dy, camera); return; }
-  const looking = down.button !== 0 || !['hold', 'throw'].includes(hud.current.mode);
+  const looking = !!show || down.button !== 0 || !['hold', 'throw'].includes(hud.current.mode);
   if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > (touching ? 10 : 5)) down.moved = true;
   if (looking && down.moved) { const k = touching ? follow() : 0.0026; turn(dx * k, dy * k); }
 });
@@ -491,6 +500,7 @@ function release(e: PointerEvent) {
   const d = down;
   down = undefined;
   if (d.button !== 0) return;
+  if (show) return;
   dropSparkler();
   if (lighter.target) { leaveFuse(); return; }
   if (charge >= 0) { if (e.type === 'pointerup') toss(Math.min(1, charge)); charge = -1; }
@@ -518,12 +528,13 @@ function pullTilt(open = !$('tilt-box').classList.contains('open')) { $('tilt-bo
 $('tilt').oninput = () => setTilt(+$<HTMLInputElement>('tilt').value);
 $('tilt-open').onclick = () => pullTilt();
 addEventListener('keydown', (e) => {
-  if (!playing || hud.sheetOpen || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return;
+  if (!playing || show || !$('ending').hidden || hud.sheetOpen || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return;
   held.add(e.code);
   if (e.repeat) return;
   if (/^Digit[1-8]$/.test(e.code)) hud.slot(Number(e.code.slice(5)) - 1);
   if (e.code === 'KeyB') hud.toggleLibrary();
   if (e.code === 'KeyH') hud.openSheet('fire');
+  if (e.code === 'KeyG') hud.openSheet('wish');
   if (e.code === 'KeyP') wantPhoto = true;
   if (e.code === 'KeyM') hud.toggleMute();
   if (e.code === 'KeyU') hud.toggleBare();
@@ -545,12 +556,12 @@ canvas.addEventListener('webglcontextlost', (e) => {
 });
 /** 手机横过来就暂停，屏幕上请玩家竖过来 */
 const sideways = () => PHONE && innerWidth > innerHeight;
-function wake() { audio.suspend(document.hidden || sideways()); }
+function wake() { const rest = document.hidden || sideways(); audio.suspend(rest); music.hold(rest); }
 document.addEventListener('visibilitychange', wake);
 addEventListener('resize', wake);
 
 function updateGuides() {
-  const e = hud.current, busy = !playing || !over || !!down?.moved || !!visiting || !!lighter.target;
+  const e = hud.current, busy = !playing || !over || !!down?.moved || !!visiting || !!lighter.target || !!show;
   const p = busy || !['place', 'insert', 'throw'].includes(e.mode) ? null : groundPoint();
   ring.visible = !!p && p.z > YARD.back && p.distanceTo(camera.position) < 30;
   if (p && ring.visible) {
@@ -591,7 +602,7 @@ function updateLife(dt: number) {
   for (const it of items) if (it.state === 'spent' && !finished.has(it)) { // 放完了，墙头叫好
     finished.add(it);
     const e = entries.get(it);
-    if (e) hud.mark(e.id);
+    if (e && !show) hud.mark(e.id);
     world.after(e?.kind === '升空' ? 2.6 : 0.8, () => life!.kid.applaud(e?.kind === '响炮'));
   }
   bubbleLeft -= dt;
@@ -613,6 +624,7 @@ function step(dt: number) {
   updateLook(dt);
   updateLight(dt);
   updateLife(dt);
+  show?.update(dt, probe.hold ? undefined : music.time);
   if (sparkler) {
     moveSparkler();
     sparkler.update(dt);
@@ -661,7 +673,10 @@ requestAnimationFrame((t) => { last = t; loop(t); });
 
 const start = $<HTMLButtonElement>('start');
 start.disabled = false;
-start.textContent = '进院子';
+/** 点开祝福链接进来的 */
+const received = decode(location.hash);
+start.textContent = received ? '点开看烟花' : '进院子';
+if (received) music.preload(received.music);
 start.onclick = () => {
   if (playing) return;
   audio.start();
@@ -670,9 +685,64 @@ start.onclick = () => {
   ambient = 10;
   $('intro').classList.add('gone');
   setTimeout(() => { $('intro').hidden = true; }, 700);
-  $('hud').hidden = false;
   hud.pick(hud.current.id);
+  if (received) { startShow(received, false); return; }
+  $('hud').hidden = false;
+  music.play(settings.music);
 };
 
+// ───────── 祝福：自动放一场，放完亮出贺卡
+const greetLine = (w: Wish) => (w.to ? `给 ${w.to}` : '给你');
+let cast: Firework[] = [], showing: { wish: Wish; preview: boolean } | undefined;
+function clearCast() { for (const it of cast) if (items.includes(it)) remove(it); cast = []; }
+function startShow(wish: Wish, preview: boolean) {
+  clearCast(); stepBack(); cancelLookUp(); hud.toggleBare(false);
+  if (lighter.target) { lighter.end(); lightFrom = undefined; }
+  showing = { wish, preview };
+  $('hud').hidden = true; $('ending').hidden = true; $('show').hidden = false;
+  $('show-to').textContent = greetLine(wish); $('show-from').textContent = wish.from ? `${wish.from} 请你看一场烟花` : '请你看一场烟花';
+  const act = (it: Firework, e: Entry) => { scene.add(it.group); items.push(it); entries.set(it, e); cast.push(it); redrawShadows(); it.ignite(); };
+  const find = (id: string) => CATALOG.find((e) => e.id === id)!;
+  show = new Show(wish.music, wish.sky, {
+    world, tall: innerHeight > innerWidth,
+    put(id, x, z) { const e = find(id), it = e.create!(world); it.group.position.set(x, groundHeight(x, z) - 0.005, z); act(it, e); },
+    crackers() {
+      HOOKS.forEach((h, i) => { if (hooked.get(i)) return; const e = find('crackers'), it = e.create!(world); it.group.position.copy(h); hooked.set(i, it); act(it, e); });
+    },
+  }, endShow);
+  music.stop(0); music.play(wish.music, false);
+}
+function endShow() {
+  if (!showing) return;
+  const { wish, preview } = showing;
+  show = undefined; cancelLookUp(); music.stop(3);
+  $('show').hidden = true; $('ending').hidden = false;
+  $('ending-to').textContent = greetLine(wish); $('ending-text').textContent = wish.text || wish.sky; $('ending-from').textContent = wish.from;
+  $('ending-credit').replaceChildren(...credit(wish.music));
+  $('ending-play').textContent = preview ? '回院子' : '我也来放烟花';
+  $('ending-write').textContent = preview ? '回去改改、发出去' : '我也写一份祝福';
+  $('ending-play').focus({ preventScroll: true });
+}
+function leaveShow() {
+  showing = undefined;
+  clearCast(); $('ending').hidden = true; $('hud').hidden = false;
+  if (received) history.replaceState(null, '', location.pathname + location.search); // 刷新就是普通的院子了
+  music.play(settings.music);
+}
+$('show-skip').onclick = () => endShow();
+$('ending-again').onclick = () => { if (showing) startShow(showing.wish, showing.preview); };
+$('ending-play').onclick = leaveShow;
+$('ending-write').onclick = () => { leaveShow(); hud.openSheet('wish'); };
+wireWish(hud, (w) => startShow(w, true));
+wireMusic(hud, (f) => music.own(f));
+// 已经开着游戏时又点了一条祝福链接
+addEventListener('hashchange', () => { if (decode(location.hash)) location.reload(); });
+if (received) {
+  document.body.classList.add('received');
+  $('intro-title').textContent = greetLine(received);
+  $('intro-sub').textContent = received.from ? `${received.from} 请你看一场烟花` : '有人请你看一场烟花';
+  $('intro-credit').replaceChildren(...credit(received.music));
+}
+
 // 仅供自动化测试读取状态
-if (params.has('debug')) Object.assign(window, { __fp: { probe, burst, hud, visit, stepBack, pick: (id: string) => hud.pick(id), frame, items, world, life, lighter, luck, sparks, camera, look, renderer, advance(sec: number) { for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); }, info: () => ({ level, avg, items: items.map((i) => i.state) }) } });
+if (params.has('debug')) Object.assign(window, { __fp: { music, get show() { return show; }, startShow, probe, burst, hud, visit, stepBack, pick: (id: string) => hud.pick(id), frame, items, world, life, lighter, luck, sparks, camera, look, renderer, advance(sec: number) { for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); }, info: () => ({ level, avg, items: items.map((i) => i.state) }) } });

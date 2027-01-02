@@ -24,6 +24,7 @@
   <div id="upright" role="alert"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg><b>把手机竖过来玩</b><span>烟花往天上飞，竖着看才高。如果转不过来，先关掉手机的方向锁定</span></div>
   <main id="hud" hidden>
     <nav class="top" aria-label="菜单">
+      <button id="open-wish" title="快捷键 G"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.500" width="14" height="17" rx="1.500"/><path d="M5 8c4.500 3 9.500 3 14 0"/><circle cx="12" cy="11.500" r="2"/></svg><span>祝福</span></button>
       <button id="open-guide" title="快捷键 H"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.500C10 5 7 4.500 4 4.800v13.400c3-.3 6 .2 8 1.800 2-1.600 5-2.100 8-1.800V4.800c-3-.3-6 .2-8 1.700zM12 6.500V20"/></svg><span>指南</span></button>
       <button id="photo" title="快捷键 P"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13.200" r="3.400"/></svg><span>拍照</span></button>
       <button id="mute" aria-pressed="false" title="快捷键 M"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="wave" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="cross" d="M16 9.500l5 5M21 9.500l-5 5"/></svg><span>声音</span></button>
@@ -73,11 +74,26 @@
   </main>
 
   <section id="intro">
-    <h1>烟花游乐场</h1>
-    <p class="sub">除夕夜，小院里，想放什么放什么</p>
+    <h1 id="intro-title">烟花游乐场</h1>
+    <p class="sub" id="intro-sub">除夕夜，小院里，想放什么放什么</p>
     <div class="go"><button id="start" disabled>正在扫雪…</button><button id="intro-guide">先看指南</button></div>
     <label class="note"><input id="intro-flash" type="checkbox" class="switch"> 减少闪光<span>画面有闪光和爆炸声，对闪光敏感请打开；仍不舒服就马上停下</span></label>
     <p class="note dim">游戏里随便放；现实中请遵守当地规定，小朋友要有大人陪同。<span class="m">戴耳机更好。</span><span class="t">手机请竖着拿。</span></p>
+    <p class="note dim" id="intro-credit"></p>
+  </section>
+
+  <section id="show" aria-label="祝福烟花" hidden>
+    <div><b id="show-to"></b><span id="show-from"></span></div>
+    <button id="show-skip" class="chip">跳到结尾</button>
+  </section>
+  <section id="ending" aria-label="贺卡" hidden>
+    <div class="paper">
+      <b id="ending-to"></b>
+      <p id="ending-text"></p>
+      <i id="ending-from"></i>
+      <div class="acts"><button id="ending-play" class="main"></button><button id="ending-write"></button><button id="ending-again">再看一遍</button></div>
+      <small id="ending-credit"></small>
+    </div>
   </section>
 
   <p id="bare-tip" role="status" hidden>界面藏起来了<span class="m">，按 <kbd>U</kbd> 叫回来</span><span class="t">，点一下屏幕叫回来</span></p>
@@ -85,11 +101,13 @@
   <dialog id="sheet" class="paper" aria-labelledby="sheet-title">
     <nav aria-label="目录">
       <h2 id="sheet-title">小院手册</h2>
+      <button data-page="wish">写祝福</button>
       <button data-page="fire">怎么点火</button>
       <button data-page="ways">各种玩法</button>
       <button data-page="yard">院子里</button>
       <button data-page="keys"><span class="m">按键</span><span class="t">手势</span></button>
       <hr>
+      <button data-page="music">音乐</button>
       <button data-page="settings">设置</button>
       <button data-page="about">关于</button>
     </nav>
@@ -145,7 +163,35 @@
         <li><b>没声音？</b>先按侧边的音量键调大，再看右上角的喇叭有没有关。</li>
         <li><b>想全屏？</b>点右上角的全屏图标。iPhone 没有这个按钮，可以在 Safari 里点分享，选“添加到主屏幕”，从桌面打开就是全屏。</li>
       </ul>
-      <dl class="keys m"><div><dt><kbd>1</kbd><kbd>–</kbd><kbd>8</kbd></dt><dd>选下方的烟花</dd></div><div><dt><kbd>B</kbd></dt><dd>打开烟花库</dd></div><div><dt><kbd>F</kbd></dt><dd>全部点燃</dd></div><div><dt><kbd>C</kbd></dt><dd>扫地</dd></div><div><dt><kbd>V</kbd></dt><dd>凑近看 / 站回去</dd></div><div><dt><kbd>P</kbd></dt><dd>拍照</dd></div><div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>走动</dd></div><div><dt><kbd>拖动</kbd><kbd>← →</kbd></dt><dd>转视角</dd></div><div><dt><kbd>滚轮</kbd></dt><dd>走近、退后</dd></div><div><dt><kbd>H</kbd></dt><dd>打开指南</dd></div><div><dt><kbd>M</kbd></dt><dd>开关声音</dd></div><div><dt><kbd>U</kbd></dt><dd>藏起 / 叫回界面</dd></div></dl>
+      <dl class="keys m">
+        <div><dt><kbd>G</kbd></dt><dd>写祝福链接</dd></div><div><dt><kbd>1</kbd><kbd>–</kbd><kbd>8</kbd></dt><dd>选下方的烟花</dd></div><div><dt><kbd>B</kbd></dt><dd>打开烟花库</dd></div><div><dt><kbd>F</kbd></dt><dd>全部点燃</dd></div><div><dt><kbd>C</kbd></dt><dd>扫地</dd></div><div><dt><kbd>V</kbd></dt><dd>凑近看 / 站回去</dd></div><div><dt><kbd>P</kbd></dt><dd>拍照</dd></div><div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>走动</dd></div><div><dt><kbd>拖动</kbd><kbd>← →</kbd></dt><dd>转视角</dd></div><div><dt><kbd>滚轮</kbd></dt><dd>走近、退后</dd></div><div><dt><kbd>H</kbd></dt><dd>打开指南</dd></div><div><dt><kbd>M</kbd></dt><dd>开关声音</dd></div><div><dt><kbd>U</kbd></dt><dd>藏起 / 叫回界面</dd></div></dl>
+    </section>
+
+    <section data-page="wish" hidden>
+      <h3>写祝福</h3>
+      <p>写好后发个链接，对方点开就能看一场自动放的烟花，你写的字会在天上炸开。</p>
+      <form id="wish-form" autocomplete="off">
+        <div class="two"><label>给谁<input id="wish-to" placeholder="妈妈"></label><label>落款<input id="wish-from" placeholder="小明"></label></div>
+        <label>在天上炸开的字<small>最多四个</small><input id="wish-sky"></label>
+        <div id="wish-skies" class="chips"></div>
+        <label>祝福语<small>放完后写在贺卡上</small><textarea id="wish-text" rows="2"></textarea></label>
+        <div id="wish-texts" class="chips"></div>
+        <label>配乐<select id="wish-music"></select></label>
+        <small id="wish-credit"></small>
+        <div class="acts"><button class="main">复制链接</button><button type="button" id="wish-share">发给朋友</button><button type="button" id="wish-try">先看一遍</button></div>
+        <div id="wish-out" hidden><input id="wish-url" readonly aria-label="祝福链接"></div>
+        <p id="wish-note" role="status"></p>
+        <small>内容都写在链接里，不会存到任何服务器；拿到链接的人都能看到，别写私密的话。</small>
+      </form>
+    </section>
+
+    <section data-page="music" hidden>
+      <h3>音乐</h3>
+      <div class="set"><label for="music-volume">音乐音量</label><div><input id="music-volume" type="range" min="0" max="1" step="0.05"></div></div>
+      <div id="tracks" role="radiogroup" aria-label="背景音乐"></div>
+      <input id="music-file" type="file" accept="audio/*" hidden>
+      <h4>为什么没有《春节序曲》</h4>
+      <p>作曲家李焕之 2000 年去世，按中国著作权法，这首曲子保护到 2050 年底，录音还另有权利人。只注明来源不算得到授权，所以没有放进来。你手里有正版音频的话，可以用上面的“用自己的音乐”来配。</p>
     </section>
 
     <section data-page="settings" id="settings" hidden>
@@ -169,6 +215,8 @@
         <li>雪人：<a href="https://sketchfab.com/3d-models/snowman-fbd3d69cdc8244aa9c6400ed77cbe1b5" target="_blank" rel="noopener">Snowman</a>，Kaden Campbell</li>
         <li>以上三个按 <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> 使用，有改动</li>
         <li>狗叫录音：<a href="https://opengameart.org/content/dog-barking-mono" target="_blank" rel="noopener">dog barking mono</a>，Brandon Morris；材质和道具：<a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>（CC0）</li>
+        <li>音乐：<a href="https://incompetech.com/" target="_blank" rel="noopener">Shenyang</a>，Kevin MacLeod（incompetech.com），<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>，有压缩</li>
+        <li>音乐：<a href="https://www.youtube.com/watch?v=9K3GQdD30F0" target="_blank" rel="noopener">Also sprach Zarathustra</a>，理查·施特劳斯作曲，Philip Milman 指挥，Lud and Schlatt’s Musical Emporium 发布，<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>，有裁剪和压缩</li>
       </ul>
     </section>
   </dialog>

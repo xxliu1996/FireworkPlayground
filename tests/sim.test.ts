@@ -10,6 +10,7 @@ import { Debris } from '../src/render/Debris';
 import { FlashLimiter, LightPool } from '../src/render/LightPool';
 import { World } from '../src/fireworks/world';
 import { CATALOG } from '../src/fireworks/catalog';
+import { decode, encode, tidy } from '../src/show/wish';
 import { Windmill } from '../src/fireworks/barrages';
 import { Lighter, Luck } from '../src/fireworks/Hands';
 import { Fountain, Rocket } from '../src/fireworks/items';
@@ -204,4 +205,14 @@ it('鞭炮绳受力后长度基本不变，并能重新垂下', () => {
   expect(swing).toBeGreaterThan(0.05);
   for (let i = 0; i < 60 * 20; i++) r.update(1 / 60);
   expect(r.p[49]!).toBeCloseTo(-2, 1);
+});
+
+describe('祝福链接', () => {
+  const w = { to: '妈妈', from: '小明🎆', text: '新的一年，平平安安。“好”<b>&', sky: '平安喜乐', music: 'shenyang' };
+  it('写进去什么，读出来就是什么', () => { expect(decode(encode(w))).toEqual(w); expect(encode(w)).toMatch(/^#w=[\w-]+$/); });
+  it('乱改的链接不会出错，超长、控制字符、不认识的曲子都会被清理', () => {
+    for (const h of ['', '#w=', '#w=!!!!', '#w=AAAAAAAA', '#w=eyJhIjoxfQ', '#x=1']) expect(decode(h)).toBeUndefined();
+    const t = tidy({ to: 'x'.repeat(99), from: 3, text: 'a\u202eb\nc', sky: ' 一 二三四五六', music: '../evil' });
+    expect(t).toEqual({ to: 'x'.repeat(12), from: '', text: 'a b c', sky: '一二三四', music: 'zarathustra' });
+  });
 });

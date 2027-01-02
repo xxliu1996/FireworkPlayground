@@ -1,19 +1,22 @@
 import { CATALOG, KINDS, type Entry } from '../fireworks/catalog';
+import { TRACKS } from '../audio/Music';
 import { Showcase } from './Showcase';
 
 /** 下方“随手放”的格数，对应数字键 1–8 */
 /** 手机（不算平板）：菜单一条滑到底放得下全部烟花，只支持竖着玩 */
 export const PHONE = matchMedia('(hover: none) and (pointer: coarse)').matches && Math.min(screen.width, screen.height) <= 600;
 export const SLOTS = 8;
-export interface Settings { volume: number; quality: 'auto' | 'high' | 'mid' | 'low'; quickFire: boolean; reduceFlash: boolean; bar: string[]; /** 放过哪些 */ seen: string[]; /** 已经会点火了 */ taught: boolean }
+export interface Settings { volume: number; quality: 'auto' | 'high' | 'mid' | 'low'; quickFire: boolean; reduceFlash: boolean; bar: string[]; /** 放过哪些 */ seen: string[]; /** 已经会点火了 */ taught: boolean; /** 背景音乐的编号 */ music: string; musicVolume: number }
 const KEY = 'firework-playground';
 const find = (id: string) => CATALOG.find((e) => e.id === id);
 export function loadSettings(): Settings {
-  const d: Settings = { volume: 0.8, quality: 'auto', quickFire: false, reduceFlash: matchMedia('(prefers-reduced-motion: reduce)').matches, bar: CATALOG.slice(0, SLOTS).map((e) => e.id), seen: [], taught: false };
+  const d: Settings = { volume: 0.8, quality: 'auto', quickFire: false, reduceFlash: matchMedia('(prefers-reduced-motion: reduce)').matches, bar: CATALOG.slice(0, SLOTS).map((e) => e.id), seen: [], taught: false, music: 'shenyang', musicVolume: 0.45 };
   try {
     const s: Settings = { ...d, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
     // 存档里可能有以后改名或删掉的烟花
     const bar = Array.isArray(s.bar) ? [...new Set(s.bar)].filter(find).slice(0, SLOTS) : [];
+    // 自己选的文件刷新后就没了
+    if (s.music !== 'none' && !TRACKS.some((t) => t.id === s.music)) s.music = d.music;
     return { ...s, bar: bar.length ? bar : d.bar, seen: Array.isArray(s.seen) ? [...new Set(s.seen)].filter(find) : [] };
   } catch { return d; }
 }
@@ -364,7 +367,7 @@ export class Hud {
   }
 
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.settings)); } catch { /* 隐私模式下忽略 */ } }
-  private changed() {
+  changed() {
     this.save();
     this.on.change(this.settings, this.muted);
   }
